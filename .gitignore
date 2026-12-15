@@ -1,0 +1,23 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Arduino build output
+build/
+firmware/**/build/
+
+# Obsolete parts the CAD scripts still export (not used, see CLAUDE.md)
+out_v2/10_legs_x4*.stl
+out_v2/12_bowl*.stl
+out_v2/13_name_letters*.stl
+out_v2/14_*.stl
+out_v2/15_*.stl
+out_v2/16_scale_base*.stl
+out_v2/17b_*.stl
+out_v2/17c_*.stl
+out_v2/18_bowl_pegs*.stl
+out_v2/19_switch_shims*.stl
