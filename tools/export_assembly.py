@@ -1,5 +1,5 @@
 """Export every build-2 part in its ASSEMBLED position (feeder frame) as STLs + spec.json for the
-assembly-viewer skill (~/.claude/skills/assembly-viewer).
+assembly-viewer skill (github.com/HousiauxLouis/claude-skills).
 usage: .venv/bin/python tools/export_assembly.py OUT_DIR      (then: python3 build_viewer.py OUT_DIR/spec.json VIEW_DIR)"""
 import sys, os, json, numpy as np, trimesh
 src = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
