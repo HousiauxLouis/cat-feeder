@@ -22,7 +22,7 @@ This file is project memory for Claude Code. Read it fully before touching anyth
   right 3V 22 19 23 18 5 17 16 4 0 2 15 13. `PIN1_FROM_USB_EDGE` 13.1 mm and USB/JST offsets are photo estimates.
 - Mechanical changes vs build 1: hopper screwed to the shelf module (2 tabs + bosses, M3 from below), module ears
   screwed from BELOW through the floor (inserts in the ears; front ears moved to x 70 so a driver clears the plinth),
-  scale tray locked with 2 screws (arch 44 wide), floor slot for the scale wires, plinth bottom plate (10b), one-piece sleeve (08), no flap (no hinge lugs on the base),
+  scale tray locked with 2 screws (arch 44 wide), floor slot for the scale wires, plinth bottom plate (10b), hopper + sleeve 26 mm taller, one-piece sleeve (08), no flap (no hinge lugs on the base),
   PCB on 3 base standoffs (no adapter) against the back wall: LOLIN32 JST socket REMOVED (battery wires on its pads),
   module edge in a wall pocket, USB-C-sized hole. Bottom plate: round-head M3 in pockets. Holder: 1 M2 insert.
 
@@ -33,7 +33,7 @@ This file is project memory for Claude Code. Read it fully before touching anyth
 - **Actual wiring (firmware follows this):** servo signal GPIO4, button GPIO3 (to GND, INPUT_PULLUP),
   HX711 DT GPIO5, SCK GPIO7, BOOT button GPIO9, onboard LED GPIO8 (active LOW).
   ⚠ Its DIY PCB (`legacy/pcb_esp32c3_build1/make_pcb.py`) still routes servo→GPIO1 and button→GPIO0; Louis rewired by hand.
-- Small kibble, hopper ~2.6 L (~1.2 kg). Bowl: bought, 145 mm top / 130 mm bottom / 37 mm tall.
+- Small kibble, hopper ~2.6 L (~1.2 kg) in build 1; build 2 hopper HOP_H 226 (+26 mm) = 3.33 L usable, 1 kg at 300 g/L. Bowl: bought, 145 mm top / 130 mm bottom / 37 mm tall.
 
 ## History (why it looks like this)
 1. v1 rotating pocket disc (`legacy/full_feeder_v1_rotating_disc.py`, `legacy/make_feeder_disc_bearing.py`): jammed, kibble stuck on the funnel.
