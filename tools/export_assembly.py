@@ -84,7 +84,13 @@ save("cell", toF(B.cell), "Load cell 5 kg", "Scale", kind="hardware")
 save("hx711", toF(B.hx711), "HX711 board", "Scale", kind="hardware")
 save("lock_screws", toF(B.lock_head), "Tray lock screws", "Scale", kind="hardware")
 save("bowl", toF(PC.bowl), "Bowl", "Scale", kind="hardware")
-spec = {"title": "Cat Feeder Assembly", "heading": "Cat feeder · build 2 assembly",
+for e in manifest:                       # print-oriented STL of each printed part -> Bambu project via the viewer
+    if e["kind"] == "print" and e.get("file"):
+        for d in ("out_v3", "pcb"):
+            if os.path.exists(f"{src}/{d}/{e['file']}.stl"):
+                e["print_stl"] = f"{d}/{e['file']}.stl"; break
+spec = {"print": {"project_dir": src, "dir": "print", "app": "BambuStudio"},
+        "title": "Cat Feeder Assembly", "heading": "Cat feeder · build 2 assembly",
         "axes": "units mm · x toward the bowl · z up", "xray_label": "hopper",
         "groups": ["Body", "Dispenser", "Hopper", "Scale", "Electronics"], "parts": manifest}
 json.dump(spec, open(f"{out}/spec.json", "w"), indent=1)

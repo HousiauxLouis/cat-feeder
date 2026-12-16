@@ -58,6 +58,7 @@ check_v2.py         interference/gap checks for the whole assembly (PCB, battery
 firmware/feeder_v4/ build-2 firmware (LOLIN32 Lite, battery, buzzer, light sleep)
 firmware/feeder_v3/ build-1 firmware (ESP32-C3) — frozen
 out_v3/             build-2 STLs (written by the scripts)
+print/              build-2 Bambu Studio projects (+ .3mf.json sidecars), opened by the viewer's Print buttons
 out_v2/             build-1 STLs (match what is printed) — frozen
 docs/ASSEMBLY.md    build-2 guide; docs/ASSEMBLY_build1.md = build 1   docs/images/ renders
 legacy/             old designs + build-1 PCB/adapter, reference only
@@ -84,6 +85,8 @@ python3 -m venv .venv && .venv/bin/pip install "manifold3d==3.5.5" trimesh shape
 ```
 Assembly viewer: https://claude.ai/artifact/DLkCCYS3kaPaR97cBPd9wR (3D page, built by the `assembly-viewer` skill from
 `.venv/bin/python tools/export_assembly.py <dir>` -> stl/ + spec.json; refresh it after CAD changes when asked).
+`print/` = one Bambu Studio project per printed part (made by the viewer build, X2D defaults). Louis tunes and saves them
+in Bambu Studio; never regenerate or overwrite a saved one (the build only refreshes untouched ones). Commit them.
 Renders were made with pyvista (offscreen) / matplotlib slices; Blender `bpy` for photo renders (optional).
 
 Firmware compile check (arduino-cli; installed esp32 core is 4.0.0, the sketches also keep a 2.x LEDC fallback):
