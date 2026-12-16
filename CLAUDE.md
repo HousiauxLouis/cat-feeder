@@ -53,6 +53,7 @@ shelf_module.py     shelf, housing, key shaft, servo coupler, servo bracket
 base_v3.py          plinth, scale pan, scale plate, load-cell geometry; imports full_feeder_v2 as F
 plate_cover.py      scale plate cover (build 2: bowl edge merged in); imports base_v3 as B
 pcb/make_pcb.py     build-2 DIY PCB (LOLIN32 Lite); importable (geometry only), outputs under __main__
+tools/export_assembly.py  all parts in assembled position + spec.json for the assembly-viewer skill
 check_v2.py         interference/gap checks for the whole assembly (PCB, battery, screws from below…); "PROBLEMS: none"
 firmware/feeder_v4/ build-2 firmware (LOLIN32 Lite, battery, buzzer, light sleep)
 firmware/feeder_v3/ build-1 firmware (ESP32-C3) — frozen
@@ -81,6 +82,8 @@ python3 -m venv .venv && .venv/bin/pip install "manifold3d==3.5.5" trimesh shape
 .venv/bin/python plate_cover.py         # 18 (prints clearance checks)
 .venv/bin/python check_v2.py            # must end with "PROBLEMS: none"
 ```
+Assembly viewer: https://claude.ai/artifact/DLkCCYS3kaPaR97cBPd9wR (3D page, built by the `assembly-viewer` skill from
+`.venv/bin/python tools/export_assembly.py <dir>` -> stl/ + spec.json; refresh it after CAD changes when asked).
 Renders were made with pyvista (offscreen) / matplotlib slices; Blender `bpy` for photo renders (optional).
 
 Firmware compile check (arduino-cli; installed esp32 core is 4.0.0, the sketches also keep a 2.x LEDC fallback):
