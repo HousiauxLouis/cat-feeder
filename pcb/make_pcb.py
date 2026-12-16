@@ -1,13 +1,25 @@
 """
-DIY copper PCB for the cat feeder: ESP32-C3 SuperMini carrier (two 3D-printed plates clamping copper tape).
-Generates: feeder_pcb_male.stl, feeder_pcb_female.stl, feeder_pcb_padmap.png, feeder_pcb_connected.png,
-           feeder_pcb_cut_template.pdf
-Coordinates: mm, TOP VIEW = COVER SIDE. The module sits on the other side, so its pin columns are mirrored here.
+DIY copper PCB for the cat feeder, build 2: WEMOS LOLIN32 Lite carrier, battery powered (one 18650).
+Two 3D-printed plates clamp copper tape (diy-pcb rules, rev 3):
+  - every pin / lead hole goes through the male base BESIDE its strip (tangent), never through the copper;
+    ridges and copper stay whole and a solder bridge joins pin and copper in the cover window
+  - every off-board cable plugs into a JST PH header (2.0 mm) on the module side; no wire goes through the plates
+  on-board : LOLIN32 Lite (U1), servo header J1 (2.54, servo plug kept), C1, R1, R2/R3, BZ1
+  JST PH   : J2 18650 holder, J3 LOLIN32 battery pads (JST socket removed), J4 HX711, J5 22 mm button
+Generates (run inside pcb/): feeder_pcb_male.stl, feeder_pcb_female.stl, feeder_pcb_padmap.png,
+feeder_pcb_connected.png, feeder_pcb_cut_template.pdf. Importing this file only builds the 2D geometry
+(full_feeder_v2.py imports it to place the board's standoffs in the base).
+
+Coordinates: mm, TOP VIEW = COVER SIDE (the module, parts and JST headers sit on the other side, seen from underneath).
+LOLIN32 Lite pinout read from the silkscreen of Louis' board (photo, components up, antenna up):
+    left row  VP VN EN 34 35 32 33 25 26 27 14 12 G      right row  3V 22 19 23 18 5 17 16 4 0 2 15 13
+Seen from the cover side with the USB end at the top, both rows keep their side and read bottom-up:
+left column G, 12, 14 ... VP; right column 13, 15 ... 3V.
 """
-import math
+import math, os
 import numpy as np, trimesh
 from shapely.geometry import LineString, Point, box, Polygon
-from shapely.ops import unary_union
+from shapely.ops import unary_union, nearest_points
 from shapely import affinity
 import matplotlib
 matplotlib.use("Agg")
@@ -18,115 +30,208 @@ from matplotlib.font_manager import FontProperties
 import matplotlib.patheffects as pe
 
 NAME = "feeder_pcb"
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 # ---------------- parameters (mm) ----------------
-W, H = 43.0, 44.0            # board. 43 wide = the two base bosses (35 mm apart) + 4 mm each side
+W, H = 49.5, 75.0            # board (rev 3: 2 mm wider for the JST row; the extra width is on the base's -y side)
+cx = 25.45                   # module centre line
 TAPE_W = 50.0                # widest copper piece you can cut (tape width)
-W_SIG, W_ADJ, W_GND = 2.2, 1.7, 3.0
+W_SIG, W_ADJ, W_GND, W_JST = 2.2, 1.7, 3.0, 1.7
 CLEAR = 0.20                 # groove clearance per side
-BASE_T, RIDGE_H = 1.6, 0.8
+BASE_T, RIDGE_H = 1.6, 0.8   # base 1.6 = maximum for the JST PH pins (3.4 mm tail)
 GROOVE_D, FEMALE_T = 0.9, 2.0
-PIN_HOLE, LEAD_HOLE, WIRE_HOLE = 1.5, 1.2, 1.5
+PIN_HOLE, LEAD_HOLE, JST_HOLE = 1.5, 1.2, 1.0
 UNUSED_HOLE = 1.7
-M3_D, M3_SLOT = 3.4, 1.0     # mounting holes are slots +-1 mm along y (lets the USB port meet the wall hole)
+HOLE_GAP, LAND = 0.05, 2.0   # hole edge to its copper; copper exposed in the window beside the hole
+PIN_WIN, JST_WIN = 2.0, 1.4  # window widths
+M3_D = 3.4
+SLIDE = 3.0                  # mounting holes are slots: the board goes in 2.8 mm from the wall, then slides back
 M3_HEAD_R = 3.0
 TEXT_CAP, TEXT_D = 1.8, 0.4
-PITCH = 2.54
-ROW_SPACING = 15.24          # between the two pin columns of the SuperMini
-MOD_L, MOD_W = 22.52, 18.0   # module outline
-PIN1_FROM_USB_EDGE = 2.37    # first pin centre from the USB end of the module PCB
-MOD_TOP_MARGIN = 0.5         # board edge beyond the module's USB end
-CAP_SPACING, CAP_D = 5.0, 10.0   # C1 electrolytic: lead spacing and can diameter (1000 uF 10 mm; 470 uF 8 mm also fits)
+PITCH, JST_P = 2.54, 2.0
+# LOLIN32 Lite
+ROW_SPACING = 22.86          # 9 x 2.54 between the two pin rows
+MOD_L, MOD_W = 50.0, 25.4    # module outline
+PIN1_FROM_USB_EDGE = 13.1    # centre of the G / 13 pins from the USB end of the module (from the photo: MEASURE)
+MOD_PCB_T = 1.2
+HDR_PLASTIC = 2.54           # plastic spacer of the module's pin headers
+USB_DX = 6.1                 # USB-C centre, from the module centre line (cover view, + = toward IO13 side)
+USB_H = 3.2                  # USB-C receptacle height above the module PCB
+JST_DX = -9.9                # (removed) JST-PH battery socket centre: its pads take the J3 cable now
+MOD_OH = 1.6                 # the module sticks out 1.6 mm past the plates' USB edge (into a pocket in the base wall)
+USB_OH = 0.5                 # USB-C receptacle face past the module's PCB edge (estimate: MEASURE)
+# The plates' corner on the +x / USB side is cut round to clear the base's rounded back corner
+# (inner radius 21 centred at feeder (-66, -66) -> board coordinates below; full_feeder_v2 asserts they match)
+CORNER_C, CORNER_R = (33.6, 54.3), 20.4
+# on-board parts
+CAP_SPACING, CAP_D = 5.0, 10.0      # C1 1000 uF 10 mm can (470 uF 8 mm also fits)
+BZ_SPACING, BZ_D = 7.6, 12.0        # BZ1 passive piezo 12 mm (pins 7.6 apart; some are 6.5: bend the legs)
+RES_L, RES_D = 6.5, 2.5             # 1/4 W axial resistor body
+JST_DEPTH, JST_NEAR = 4.5, 1.7      # JST PH B*B-PH-K-S body: 4.5 deep, pin row 1.7 from one face (2.8 from the other)
 
-cx = W / 2
+# ---------------- module pins ----------------
 xL, xR = cx - ROW_SPACING / 2, cx + ROW_SPACING / 2
-y1 = H - MOD_TOP_MARGIN - PIN1_FROM_USB_EDGE
-py = [y1 - PITCH * k for k in range(8)]
-# module seen from the COVER side (mirrored): left column here = the 5V/GND/3V3 side
-LEFT = ["5V", "GND", "3V3", "IO4", "IO3", "IO2", "IO1", "IO0"]
-RIGHT = ["IO5", "IO6", "IO7", "IO8", "IO9", "IO10", "IO20", "IO21"]
+y0 = H + MOD_OH - PIN1_FROM_USB_EDGE
+py = [y0 - PITCH * k for k in range(13)]
+LEFT = ["GND", "IO12", "IO14", "IO27", "IO26", "IO25", "IO33", "IO32", "IO35", "IO34", "EN", "IO39", "IO36"]
+RIGHT = ["IO13", "IO15", "IO2", "IO0", "IO4", "IO16", "IO17", "IO5", "IO18", "IO23", "IO19", "IO22", "3V3"]
+SILK = {"GND": "G", "3V3": "3V", "IO36": "VP", "IO39": "VN", "EN": "EN"}
 pin = {n: (xL, py[k]) for k, n in enumerate(LEFT)}
 pin.update({n: (xR, py[k]) for k, n in enumerate(RIGHT)})
-USE = {"5V": "5V", "GND": "GND", "3V3": "3V3", "IO1": "SERVO", "IO0": "BTN", "IO5": "DT", "IO7": "SCK"}   # module pin -> net
-GPIO = {"SERVO": "GPIO1", "BTN": "GPIO0", "DT": "GPIO5", "SCK": "GPIO7"}
+USE = {"GND": "GND", "3V3": "3V3", "IO27": "SERVO", "IO25": "BUZ", "IO36": "VSENSE",
+       "IO13": "LED", "IO4": "BTN", "IO17": "SCK", "IO18": "DT"}
+GPIO = {"SERVO": "GPIO27", "BUZ": "GPIO25", "VSENSE": "GPIO36", "LED": "GPIO13", "LEDA": "GPIO13 via R1",
+        "BTN": "GPIO4", "SCK": "GPIO17", "DT": "GPIO18"}
 
-# mounting screws: top pair sits exactly over the two M3 inserts of the base (35 mm apart, 5.33 mm past pin 1)
-MOUNT = [(4.0, y1 - 5.33), (W - 4.0, y1 - 5.33), (4.0, 3.6), (W - 4.0, 3.6)]
+# mounting screws (M3 into heat inserts in the base standoffs) + one support post without a screw
+MOUNT = [(4.0, H - 6.0), (cx - 15.0, 3.8), (cx + 10.6, 3.8)]
+SUPPORT, SUPPORT_R = [(45.5, 56.0)], 3.5
 
-# ---------------- routing: net -> list of straight strips (p0, p1, width) ----------------
-Y_RAIL, Y_HDR, Y_END = 8.6, 12.0, 12.2
-X_5V = 8.4                       # servo header: GND / V+ / S at 2.54 pitch around this
-X_S = X_5V + PITCH + 0.25        # outer strips of the header are offset 0.25 mm away from the middle one
-X_G = X_5V - PITCH - 0.25
-X_CAPN = X_5V - CAP_SPACING
-Y_CAP = 22.5
-X_3V3, X_SCK, X_DT = xL + 3.2, xR - 3.2, xR + 3.2
+
+def end_at(pos, d, nxt, w):
+    """Centreline end point of a strip (width w, flat cap) that comes from nxt and stops HOLE_GAP before the hole."""
+    k = (d / 2 + HOLE_GAP + w / 2) / math.dist(pos, nxt)
+    return (pos[0] + (nxt[0] - pos[0]) * k, pos[1] + (nxt[1] - pos[1]) * k)
+
+
+side = lambda w, d: w / 2 + HOLE_GAP + d / 2          # strip centreline to a hole tangent to its long edge
+
+# ---------------- layout ----------------
+Y_RAIL = 10.5                # GND rail along the bottom (3 mm), above the screw slots
+Y_J = Y_RAIL + 3.3           # connector row: J1 (servo) and J4/J5 (JST); their GND pins drop to the rail
+Y_SPLIT = 36.0               # the GND spine is two pieces (tape is only 50 mm wide)
+# left side, beside the module: GND strip | BAT strip | SERVO channel
+X_G, X_P, X_S = 2.66, 7.46, 10.0
+J1X = [X_P - PITCH, X_P, X_S]                     # J1 servo header: - + S (2.54 pitch)
+Y_J3, Y_J2 = 38.0, 43.5                           # J3 LOLIN32 battery pads, J2 18650 holder
+XJ_G, XJ_P = X_G + side(W_ADJ, JST_HOLE), X_P - side(W_ADJ, JST_HOLE)    # 4.06 / 6.06: JST pins between the strips
+X_CG, X_CP = X_G + side(W_ADJ, LEAD_HOLE), X_P - side(W_ADJ, LEAD_HOLE)  # lead holes tangent to GND / BAT strips
+X_VS = xL - side(W_SIG, LEAD_HOLE)                # lead holes tangent to the VSENSE strip's left edge
+C1_C = (5.06, 20.6)                               # C1 lies diagonally: + on the BAT strip, - on the GND strip
+_dy = math.sqrt(CAP_SPACING ** 2 - (X_CP - X_CG) ** 2) / 2
+C1P, C1M = (X_CP, C1_C[1] + _dy), (X_CG, C1_C[1] - _dy)
+Y_R3 = 27.3                                       # R3 across: GND strip -> VSENSE
+R3G, R3V = (X_CG, Y_R3), (X_VS, Y_R3)
+R2V = (X_VS, 30.0)                                # R2 diagonal: BAT strip -> VSENSE
+R2B = (X_CP, R2V[1] + math.sqrt(7.62 ** 2 - (X_VS - X_CP) ** 2))
+X_B = 17.85                                       # BZ1 stands under the BUZ channel, - lead on the rail
+BZG = (X_B, Y_RAIL + side(W_GND, LEAD_HOLE))
+BZB = (X_B, BZG[1] + BZ_SPACING)
+# right side: J4 HX711 (SCK GND DT 3V3), J5 button (BTN GND LED+ GND)
+HX = [xR - side(W_SIG, JST_HOLE) - 3 * JST_P + JST_P * i for i in range(4)]   # 29.23 .. 35.23 (pin 4 beside the 3V3 strip)
+BT = [40.2 + JST_P * i for i in range(4)]
+Y_R1T, Y_R1B = 40.0, 40.0 - 10.16                 # R1 in the LED line
+
+P_ = lambda n: pin[n]
 routes = {
-    "5V":    [(pin["5V"], (X_5V, py[0]), W_ADJ), ((X_5V, py[0]), (X_5V, Y_HDR), W_ADJ)],
-    "3V3":   [(pin["3V3"], (X_3V3, py[2]), W_ADJ), ((X_3V3, py[2]), (X_3V3, 15.0), W_ADJ)],
-    "SERVO": [(pin["IO1"], (X_S, py[6]), W_ADJ), ((X_S, py[6]), (X_S, Y_HDR), W_ADJ)],
-    "BTN":   [(pin["IO0"], (xL, Y_END), W_ADJ)],
-    "DT":    [(pin["IO5"], (X_DT, py[0]), W_SIG), ((X_DT, py[0]), (X_DT, Y_END), W_SIG)],
-    "SCK":   [(pin["IO7"], (X_SCK, py[2]), W_SIG), ((X_SCK, py[2]), (X_SCK, Y_END), W_SIG)],
-    "GND":   [(pin["GND"], (cx, py[1]), W_ADJ),                 # module GND pin -> spine
-              ((cx, py[1]), (cx, Y_RAIL), W_GND),               # spine
-              ((2.7, Y_RAIL), (W - 2.7, Y_RAIL), W_GND),        # rail
-              ((X_G, Y_RAIL), (X_G, Y_HDR), W_ADJ),             # stub to the servo header's GND pin
-              ((X_CAPN, Y_RAIL), (X_CAPN, Y_CAP), W_SIG)],      # stub to the capacitor's - lead
+    "GND":   [(end_at(P_("GND"), PIN_HOLE, (cx, y0), W_ADJ), (cx, y0), W_ADJ),                # module G pin -> spine
+              ((cx, y0), (cx, Y_SPLIT), W_GND), ((cx, Y_SPLIT), (cx, Y_RAIL), W_GND),          # spine, 2 pieces
+              ((2.7, Y_RAIL), (W - 2.7, Y_RAIL), W_GND),                                     # rail
+              ((X_G, Y_RAIL), (X_G, Y_J2 + 1.2), W_ADJ)]                                     # left GND strip
+             + [((x, Y_RAIL), end_at((x, Y_J), d, (x, Y_RAIL), W_ADJ), W_ADJ)                # stubs up to the GND pins
+                for x, d in ((J1X[0], PIN_HOLE), (HX[1], JST_HOLE), (BT[1], JST_HOLE), (BT[3], JST_HOLE))],
+    "BAT":   [((X_P, Y_J2 + 1.2), end_at((X_P, Y_J), PIN_HOLE, (X_P, Y_J2), W_ADJ), W_ADJ)],
+    "SERVO": [(end_at(P_("IO27"), PIN_HOLE, (X_S, py[3]), W_SIG), (X_S, py[3]), W_SIG),
+              ((X_S, py[3]), end_at((X_S, Y_J), PIN_HOLE, (X_S, py[3]), W_ADJ), W_ADJ)],
+    "VSENSE": [(end_at(P_("IO36"), PIN_HOLE, (xL, 0), W_SIG), (xL, Y_R3 - LEAD_HOLE / 2 - 0.6 - W_SIG / 2), W_SIG)],
+    "BUZ":   [(end_at(P_("IO25"), PIN_HOLE, (X_B, py[5]), W_SIG), (X_B, py[5]), W_SIG),
+              ((X_B, py[5]), end_at(BZB, LEAD_HOLE, (X_B, py[5]), W_SIG), W_SIG)],
+    "SCK":   [(end_at(P_("IO17"), PIN_HOLE, (HX[0], py[6]), W_SIG), (HX[0], py[6]), W_SIG),
+              ((HX[0], py[6]), end_at((HX[0], Y_J), JST_HOLE, (HX[0], py[6]), W_JST), W_JST)],
+    "DT":    [(end_at(P_("IO18"), PIN_HOLE, (HX[2], py[8]), W_SIG), (HX[2], py[8]), W_SIG),
+              ((HX[2], py[8]), end_at((HX[2], Y_J), JST_HOLE, (HX[2], py[8]), W_JST), W_JST)],
+    "3V3":   [(end_at(P_("3V3"), PIN_HOLE, (xR, 0), W_SIG), (xR, Y_J - JST_HOLE / 2 + W_SIG / 2), W_SIG)],
+    "BTN":   [(end_at(P_("IO4"), PIN_HOLE, (BT[0], py[4]), W_SIG), (BT[0], py[4]), W_SIG),
+              ((BT[0], py[4]), end_at((BT[0], Y_J), JST_HOLE, (BT[0], py[4]), W_JST), W_JST)],
+    "LED":   [(end_at(P_("IO13"), PIN_HOLE, (BT[2], y0), W_SIG), (BT[2], y0), W_SIG),
+              ((BT[2], y0), end_at((BT[2], Y_R1T), LEAD_HOLE, (BT[2], y0), W_JST), W_JST)],
+    "LEDA":  [(end_at((BT[2], Y_R1B), LEAD_HOLE, (BT[2], Y_J), W_JST), end_at((BT[2], Y_J), JST_HOLE, (BT[2], Y_R1B), W_JST), W_JST)],
 }
 strip = lambda a, b, w: LineString([a, b]).buffer(w / 2, cap_style=3, join_style=2)
 copper = {n: unary_union([strip(a, b, w) for a, b, w in segs]) for n, segs in routes.items()}
 allcu = unary_union(list(copper.values()))
 
-# ---------------- on-board parts and off-board wires ----------------
+# ---------------- on-board parts, JST headers, off-board wires ----------------
+rect = lambda x, y, wx, wy: box(x - wx / 2, y - wy / 2, x + wx / 2, y + wy / 2)
+
+
+def res_body(p, q):
+    """Keep-out of an axial resistor body lying between lead positions p and q."""
+    (x1, y1), (x2, y2) = p, q
+    mx, my, a = (x1 + x2) / 2, (y1 + y2) / 2, math.degrees(math.atan2(y2 - y1, x2 - x1))
+    return affinity.rotate(rect(mx, my, RES_L, RES_D), a, origin=(mx, my))
+
+
+# reference, value, [(lead position, net, polarity mark)], body keep-out, hole diameter, lead spacing note
 parts = [
-    ("C1", "1000 uF 10 V electrolytic (470 uF is fine)", [((X_5V, Y_CAP), "5V", "+"), ((X_CAPN, Y_CAP), "GND", "-")],
-     Point((X_5V + X_CAPN) / 2, Y_CAP).buffer(CAP_D / 2), LEAD_HOLE),
-    ("J1", "3-pin header 2.54 mm (servo plug)", [((X_5V - PITCH, Y_HDR), "GND", "-"), ((X_5V, Y_HDR), "5V", "+"), ((X_5V + PITCH, Y_HDR), "SERVO", "S")],
-     box(X_5V - PITCH - 1.27, Y_HDR - 1.27, X_5V + PITCH + 1.27, Y_HDR + 1.27), PIN_HOLE),
+    ("J1", "3-pin header 2.54 mm (servo plug)", [((J1X[0], Y_J), "GND", "-"), ((J1X[1], Y_J), "BAT", "+"), ((J1X[2], Y_J), "SERVO", "S")],
+     box(J1X[0] - 1.27, Y_J - 1.27, J1X[2] + 1.27, Y_J + 1.27), PIN_HOLE, "2.54 pitch"),
+    ("C1", "1000 uF 10 V electrolytic", [(C1P, "BAT", "+"), (C1M, "GND", "-")],
+     Point(C1_C).buffer(CAP_D / 2), LEAD_HOLE, "5.0 mm (10 mm can), legs diagonal"),
+    ("R1", "68 ohm 1/4 W", [((BT[2], Y_R1T), "LED", ""), ((BT[2], Y_R1B), "LEDA", "")],
+     res_body((BT[2], Y_R1T), (BT[2], Y_R1B)), LEAD_HOLE, "10.16 mm"),
+    ("R2", "100 k 1/4 W", [(R2B, "BAT", ""), (R2V, "VSENSE", "")], res_body(R2B, R2V), LEAD_HOLE, "7.62 mm, diagonal"),
+    ("R3", "100 k 1/4 W", [(R3V, "VSENSE", ""), (R3G, "GND", "")], res_body(R3V, R3G), LEAD_HOLE, f"{X_VS - X_CG:.2f} mm"),
+    ("BZ1", "passive piezo buzzer 12 mm", [(BZB, "BUZ", "+"), (BZG, "GND", "-")],
+     Point(X_B, (BZB[1] + BZG[1]) / 2).buffer(BZ_D / 2), LEAD_HOLE, "7.6 mm"),
 ]
-connections = [   # hole id, position, net, component, terminal, wire colour, cover label
-    ("H1", (xL, 13.6),      "BTN", "Push button 22 mm", "NO",  "#f2c200", "BTN"),
-    ("H2", (xL + 4.5, Y_RAIL), "GND", "Push button 22 mm", "C", "#111111", "GND"),
-    ("H3", (X_3V3, 17.0),   "3V3", "HX711 board",       "VCC", "#ff7f0e", "3V3"),
-    ("H4", (X_SCK, 13.6),   "SCK", "HX711 board",       "SCK", "#1f77b4", "SCK"),
-    ("H5", (X_SCK + 1.2, Y_RAIL), "GND", "HX711 board", "GND", "#111111", "GND"),
-    ("H6", (X_DT, 13.6),    "DT",  "HX711 board",       "DT",  "#2ca02c", "DT"),
+
+
+def jst_body(xs, y, up=True):
+    n0, n1 = min(xs) - 1.95, max(xs) + 1.95
+    return box(n0, y - JST_NEAR, n1, y - JST_NEAR + JST_DEPTH) if up else box(n0, y + JST_NEAR - JST_DEPTH, n1, y + JST_NEAR)
+
+
+# JST PH headers: reference, what plugs in, pin x positions (pin 1 first), row y, body
+headers = [
+    ("J2", "18650 holder", [XJ_P, XJ_G], Y_J2, jst_body([XJ_P, XJ_G], Y_J2)),
+    ("J3", "LOLIN32 battery pads", [XJ_P, XJ_G], Y_J3, jst_body([XJ_P, XJ_G], Y_J3)),
+    ("J4", "HX711 board", HX, Y_J, jst_body(HX, Y_J)),
+    ("J5", "22 mm button", BT, Y_J, jst_body(BT, Y_J)),
 ]
-spares = [((36.5, Y_RAIL), "GND")]
-junctions = [(cx, py[1]), (cx, Y_RAIL), (X_G, Y_RAIL), (X_CAPN, Y_RAIL),          # GND corners / joints
-             (X_5V, py[0]), (X_3V3, py[2]), (X_S, py[6]), (X_DT, py[0]), (X_SCK, py[2])]
+# connector pin, hole position, net, component, terminal, wire colour, label on the cover
+connections = [
+    ("J2.1", (XJ_P, Y_J2), "BAT", "18650 holder", "+", "#d62728", "+"),
+    ("J2.2", (XJ_G, Y_J2), "GND", "18650 holder", "−", "#111111", "−"),
+    ("J3.1", (XJ_P, Y_J3), "BAT", "LOLIN32 battery pads", "+", "#d62728", "+"),
+    ("J3.2", (XJ_G, Y_J3), "GND", "LOLIN32 battery pads", "−", "#111111", "−"),
+    ("J4.1", (HX[0], Y_J), "SCK", "HX711 board", "SCK", "#1f77b4", "SCK"),
+    ("J4.2", (HX[1], Y_J), "GND", "HX711 board", "GND", "#111111", "GND"),
+    ("J4.3", (HX[2], Y_J), "DT", "HX711 board", "DT", "#2ca02c", "DT"),
+    ("J4.4", (HX[3], Y_J), "3V3", "HX711 board", "VCC", "#ff7f0e", "3V3"),
+    ("J5.1", (BT[0], Y_J), "BTN", "22 mm button", "NO", "#f2c200", "BTN"),
+    ("J5.2", (BT[1], Y_J), "GND", "22 mm button", "C", "#111111", "GND"),
+    ("J5.3", (BT[2], Y_J), "LEDA", "22 mm button", "LED+", "#e377c2", "LED"),
+    ("J5.4", (BT[3], Y_J), "GND", "22 mm button", "LED−", "#111111", "GND"),
+]
+spares = []
+junctions = [(cx, y0), (cx, Y_SPLIT), (cx, Y_RAIL), (X_G, Y_RAIL), (X_S, py[3]), (X_B, py[5]), (HX[0], py[6]),
+             (HX[2], py[8]), (BT[0], py[4]), (BT[2], y0), (J1X[0], Y_RAIL), (HX[1], Y_RAIL), (BT[1], Y_RAIL), (BT[3], Y_RAIL)]
 
 # ---------------- holes and windows ----------------
-rect = lambda x, y, wx, wy: box(x - wx / 2, y - wy / 2, x + wx / 2, y + wy / 2)
-slot = lambda x, y, d, e: unary_union([Point(x, y - e).buffer(d / 2), Point(x, y + e).buffer(d / 2), rect(x, y, d, 2 * e)])
-m3 = unary_union([slot(x, y, M3_D, M3_SLOT) for x, y in MOUNT])
+mslot = lambda x, y: unary_union([Point(x, y - 0.2).buffer(M3_D / 2), Point(x, y + SLIDE).buffer(M3_D / 2), box(x - M3_D / 2, y - 0.2, x + M3_D / 2, y + SLIDE)])
+m3 = unary_union([mslot(x, y) for x, y in MOUNT])
 pin_holes = unary_union([Point(p).buffer(PIN_HOLE / 2) for p in pin.values()])
-lead_holes = unary_union([Point(pos).buffer(d / 2) for _, _, leads, _, d in parts for pos, _, _ in leads])
-wire_holes = unary_union([Point(c[1]).buffer(WIRE_HOLE / 2) for c in connections] + [Point(p).buffer(WIRE_HOLE / 2) for p, _ in spares])
-male_holes = unary_union([m3, pin_holes, lead_holes, wire_holes])
+lead_holes = unary_union([Point(pos).buffer(d / 2) for _, _, leads, _, d, _ in parts for pos, _, _ in leads])
+jst_holes = unary_union([Point(c[1]).buffer(JST_HOLE / 2) for c in connections])
+male_holes = unary_union([m3, pin_holes, lead_holes, jst_holes])
 
+
+def pin_window(pos, d, net, ww):
+    """Window over the hole plus LAND of the copper beside it (toward the nearest point of its own net)."""
+    toward = nearest_points(Point(pos), copper[net])[1]
+    t = (toward.x, toward.y)
+    k = (d / 2 + HOLE_GAP + LAND) / max(math.dist(pos, t), 1e-6)
+    q = (pos[0] + (t[0] - pos[0]) * k, pos[1] + (t[1] - pos[1]) * k)
+    return unary_union([LineString([pos, q]).buffer(ww / 2, cap_style=2), Point(pos).buffer(max(ww, d) / 2)])
+
+
+hole_list = ([(f"pin_{n}", pin[n], PIN_HOLE, USE[n], PIN_WIN) for n in USE]
+             + [(f"{ref}_{i}", pos, d, net, PIN_WIN) for ref, _, leads, _, d, _ in parts for i, (pos, net, _) in enumerate(leads)]
+             + [(c[0], c[1], JST_HOLE, c[2], JST_WIN) for c in connections])
 wins = {}                                   # name -> (shape, net)
-
-
-def pin_window(name, net):
-    x, y = pin[name]
-    (a, b, w) = [s for s in routes[net] if s[0] == pin[name]][0]
-    dx, dy = np.sign(b[0] - a[0]), np.sign(b[1] - a[1])
-    wd = min(w, 2.0) if w < 2.0 else 2.0
-    return rect(x + dx * 0.5, y + dy * 0.5, 3.0 if dx else wd, 3.0 if dy else wd)
-
-
-for n, net in USE.items():
-    wins["pin_" + n] = (pin_window(n, net), net)
-for ref, _, leads, _, d in parts:
-    for i, (pos, net, _) in enumerate(leads):
-        wins[f"{ref}_{i}"] = (Point(pos).buffer(1.0) if ref == "C1" else rect(pos[0], pos[1] + 0.3, 1.9, 2.6), net)
-for c in connections:
-    hid, (x, y), net = c[0], c[1], c[2]
-    wins[hid] = (Point(x, y).buffer(1.3) if net == "GND" else rect(x, y, 1.7 if net in ("BTN", "3V3") else 2.0, 4.0), net)
-for (p, net) in spares:
-    wins["spare"] = (Point(p).buffer(1.3), net)
+for name, pos, d, net, ww in hole_list:
+    wins[name] = (pin_window(pos, d, net, ww), net)
 for i, j in enumerate(junctions):
     net = [n for n, g in copper.items() if g.contains(Point(j))][0]
     wins[f"jn{i}"] = (Point(j).buffer(0.9), net)
@@ -134,14 +239,17 @@ windows = unary_union([w for w, _ in wins.values()])
 unused = [n for n in pin if n not in USE]
 cover_holes = unary_union([m3] + [Point(pin[n]).buffer(UNUSED_HOLE / 2) for n in unused])
 
-outline = box(0, 0, W, H).buffer(-3).buffer(3) - rect(cx, H, 10.0, 2 * 2.0)        # rounded corners, USB notch (10 x 2 mm)
-module_outline = box(cx - MOD_W / 2, H - MOD_TOP_MARGIN - MOD_L, cx + MOD_W / 2, H - MOD_TOP_MARGIN)
+USB_X = cx + USB_DX
+outline = box(0, 0, W, H).buffer(-3).buffer(3) - rect(USB_X, H, 12.0, 2 * 2.7)        # rounded corners, USB notch
+_far = Point(CORNER_C).buffer(CORNER_R, 128)
+outline = outline - (box(CORNER_C[0], CORNER_C[1], W + 1, H + 1) - _far)                 # corner cut (base's rounded corner)
+module_outline = box(cx - MOD_W / 2, H + MOD_OH - MOD_L, cx + MOD_W / 2, H + MOD_OH)
 
-# ---------------- engraved labels (cover outer face) ----------------
+# ---------------- engraved labels ----------------
 fp = FontProperties(family="DejaVu Sans", weight="bold")
 
 
-def text(s, x, y, rot=0, cap=TEXT_CAP):
+def text(s, x, y, rot=0, cap=TEXT_CAP, mirror=False):
     tp = TextPath((0, 0), s, size=cap / 0.73, prop=fp)
     g = None
     for poly in tp.to_polygons():
@@ -149,18 +257,30 @@ def text(s, x, y, rot=0, cap=TEXT_CAP):
             continue
         p = Polygon(poly).buffer(0)
         g = p if g is None else g.symmetric_difference(p)
-    x0, y0, x1, y1_ = g.bounds
-    g = affinity.translate(g, -(x0 + x1) / 2, -(y0 + y1_) / 2)
+    x0_, y0_, x1_, y1_ = g.bounds
+    g = affinity.translate(g, -(x0_ + x1_) / 2, -(y0_ + y1_) / 2)
     if rot:
         g = affinity.rotate(g, rot, origin=(0, 0))
+    if mirror:
+        g = affinity.scale(g, xfact=-1, origin=(0, 0))
     return affinity.translate(g, x, y)
 
 
-label_list = [("BTN", 11.4, 18.6, 90), ("3V3", 17.1, 22.2, 90), ("SCK", X_SCK, 18.6, 90), ("DT", X_DT, 18.0, 90),
-              ("GND", 30.0, 4.6, 0), ("-", X_5V - PITCH, 15.6, 0), ("+", X_5V, 15.6, 0), ("S", X_5V + PITCH + 0.3, 15.6, 0),
-              ("C1", 3.6, 29.6, 0), ("+", X_5V + 0.2, 25.2, 0)]
-labels = unary_union([text(*l) for l in label_list])
-labels = labels - windows.buffer(0.4) - cover_holes.buffer(0.4)
+# cover (outer face): connector reference + what plugs in, a "1" at pin 1, part references
+label_list = [("J2 CELL", 5.0, Y_J2 + 3.4, 0, 1.4), ("J3 ESP", 5.0, Y_J3 + 3.4, 0, 1.4),
+              ("1", XJ_P + 1.3, Y_J2 - 2.1, 0, 1.3), ("1", XJ_P + 1.3, Y_J3 - 2.1, 0, 1.3),
+              ("J1", 13.2, Y_J + 0.3, 0, 1.5), ("+", J1X[1], Y_RAIL, 0, 1.4), ("S", J1X[2], Y_RAIL, 0, 1.4),
+              ("J4 HX711", (HX[0] + HX[3]) / 2, Y_J + 5.9, 0, 1.5), ("J5 BTN", (BT[0] + BT[3]) / 2, Y_J + 5.9, 0, 1.5),
+              ("1", HX[0] - 1.5, Y_J - 1.9, 0, 1.3), ("1", BT[0] - 1.5, Y_J - 1.9, 0, 1.3),
+              ("C1", 1.6, C1_C[1] + 3.6, 90, 1.4), ("R2", 10.0, R2V[1] + 6.2, 0, 1.4), ("R3", 8.2, Y_R3 - 2.2, 0, 1.4),
+              ("BZ1", X_B + 3.6, 21.0, 0, 1.5), ("R1", BT[2] + 2.4, (Y_R1T + Y_R1B) / 2, 90, 1.5), ("GND", 22.0, 4.6, 0, 1.8)]
+labels = unary_union([text(s, x, y, r, c) for s, x, y, r, c in label_list])
+labels = labels.intersection(outline.buffer(-1.0)) - windows.buffer(0.4) - cover_holes.buffer(0.4)
+# male plate (outer face, module side): J references next to each header, mirrored so they read from that side
+male_label_list = [("J2", 10.3, Y_J2 + 1.0), ("J3", 10.3, Y_J3 + 1.0), ("J1", J1X[1], Y_J + 3.0),
+                   ("J4", (HX[0] + HX[3]) / 2, Y_J + 4.6), ("J5", (BT[0] + BT[3]) / 2, Y_J + 4.6)]
+male_labels = unary_union([text(s, x, y, 0, 1.6, mirror=True) for s, x, y in male_label_list])
+male_labels = male_labels.intersection(outline.buffer(-1.0)) - male_holes.buffer(0.5)
 
 # ---------------- design-rule checks ----------------
 nets = list(copper)
@@ -169,36 +289,64 @@ assert mingap > 0.8, mingap
 for n in unused:
     d = allcu.distance(Point(pin[n]))
     assert d > UNUSED_HOLE / 2 + CLEAR + 0.35, (n, d)
+
+
+def check_beside(pos, d, net, ref):
+    hole = Point(pos).buffer(d / 2, 64)
+    assert hole.intersection(allcu).area < 1e-6, f"{ref}: hole cuts copper"
+    assert copper[net].distance(hole) <= HOLE_GAP + 0.05, f"{ref}: too far from {net} ({copper[net].distance(hole):.2f})"
+    for n, c in copper.items():
+        if n != net:
+            assert c.distance(hole) >= 0.5, f"{ref}: too close to {n} ({c.distance(hole):.2f})"
+
+
+for name, pos, d, net, ww in hole_list:
+    check_beside(pos, d, net, name)
+assert male_holes.intersection(allcu).area < 1e-6, "a hole crosses a ridge"
 for name, (w, net) in wins.items():
     assert w.intersects(copper[net]), name
     for other in nets:
         if other != net:
             assert not w.intersects(copper[other]), (name, other)
-for hid, pos, net, *_ in connections:
-    assert copper[net].contains(Point(pos)), hid
-    for other in nets:
-        if other != net:
-            assert copper[other].distance(Point(pos)) > WIRE_HOLE / 2 + 0.3, (hid, other)
+for name, pos, d, net, ww in hole_list:
+    w = wins[name][0]
+    assert w.contains(Point(pos).buffer(d / 2 - 0.01)), (name, "window does not uncover the hole")
+    assert w.intersection(copper[net]).area >= 1.2, (name, "too little copper in the window", w.intersection(copper[net]).area)
 assert len({c[0] for c in connections}) == len(connections)
+hole_pts = [c[1] for c in connections] + [pos for _, _, leads, _, _, _ in parts for pos, _, _ in leads] + list(pin.values())
+for i, a in enumerate(hole_pts):
+    for b in hole_pts[i + 1:]:
+        assert math.dist(a, b) > 2.0 - 1e-6, (a, b)
 bodies = []
-for ref, val, leads, body, d in parts:
-    for pos, net, _ in leads:
-        assert copper[net].contains(Point(pos)), (ref, net)
-        for other in nets:
-            if other != net:
-                assert copper[other].distance(Point(pos)) > d / 2 + 0.25, (ref, other, copper[other].distance(Point(pos)))
+for ref, val, leads, body, d, _ in parts:
     assert len({net for _, net, _ in leads}) == len(leads), ref
+    bodies.append((ref, body))
+for ref, comp, xs, y, body in headers:
+    for a, b in zip(xs, xs[1:]):
+        assert abs(abs(a - b) - JST_P) < 1e-6, ref
+    bodies.append((ref, body))
+for i, (ref, body) in enumerate(bodies):
     assert not body.intersects(module_outline), ref
     for x, y in MOUNT:
-        assert body.distance(Point(x, y)) > M3_HEAD_R + M3_SLOT * 0 + 0.2, (ref, body.distance(Point(x, y)))
-    assert outline.contains(body), ref
-    for b in bodies:
-        assert not body.intersects(b), ref
-    bodies.append(body)
-assert abs(parts[0][2][0][0][0] - parts[0][2][1][0][0] - CAP_SPACING) < 1e-6
+        assert body.distance(Point(x, y)) > M3_HEAD_R + 0.2, (ref, body.distance(Point(x, y)))
+    assert outline.buffer(0.5).contains(body), ref
+    for rb, b in bodies[i + 1:]:
+        assert body.distance(b) >= (1.0 if ref[0] == "J" and rb[0] == "J" else 0.0) and not body.intersects(b), (ref, rb)
+for ref, val, leads, body, d, _ in parts:
+    if ref == "C1":
+        assert abs(math.dist(leads[0][0], leads[1][0]) - CAP_SPACING) < 1e-6
+    if ref == "BZ1":
+        assert abs(math.dist(leads[0][0], leads[1][0]) - BZ_SPACING) < 1e-6
+    if ref.startswith("R"):
+        assert math.dist(leads[0][0], leads[1][0]) >= 7.62 - 1e-6, ref
 for x, y in MOUNT:
     assert allcu.distance(Point(x, y)) > M3_HEAD_R + 0.4, (x, y, allcu.distance(Point(x, y)))
+    assert outline.buffer(0.4).contains(mslot(x, y).buffer(M3_HEAD_R - M3_D / 2)), ("screw head off the board", x, y)
+for x, y in SUPPORT:                         # the post presses on the cover: clear of windows, holes and pin tails
+    assert outline.buffer(-0.3).contains(Point(x, y).buffer(SUPPORT_R)), ("support off the board", x, y)
+    assert Point(x, y).distance(unary_union([windows, male_holes, cover_holes])) > SUPPORT_R + 0.3, ("support", x, y)
 assert outline.buffer(-0.8).contains(allcu), "copper too close to the board edge"
+assert not module_outline.intersects(m3), "screw under the module"
 pieces = []
 for n, segs in routes.items():
     tot = 0
@@ -212,28 +360,41 @@ for n, segs in routes.items():
 
 # ---------------- meshes ----------------
 def extrude(geom, z0, z1):
+    """shapely (Multi)Polygon -> manifold3d solid (robust with many holes)."""
+    from manifold3d import CrossSection, FillRule
     geom = geom.buffer(0)
     polys = list(geom.geoms) if geom.geom_type == "MultiPolygon" else [geom]
-    out = []
+    rings = []
     for p in polys:
-        if p.area < 1e-6:
+        if p.area < 0.01:
             continue
-        m = trimesh.creation.extrude_polygon(p, z1 - z0)
-        m.apply_translation((0, 0, z0))
-        out.append(m)
-    return out
+        rings.append([tuple(c) for c in p.exterior.coords[:-1]])
+        rings += [[tuple(c) for c in r.coords[:-1]] for r in p.interiors]
+    return CrossSection(rings, FillRule.EvenOdd).extrude(z1 - z0).translate((0, 0, z0))
 
 
 def solid(layers):
-    m = trimesh.boolean.union([x for g, a, b in layers for x in extrude(g, a, b)], engine="manifold")
-    assert m.is_watertight
-    return m
+    from manifold3d import Manifold, OpType
+    m = Manifold.batch_boolean([extrude(g, a, b) for g, a, b in layers], OpType.Add).to_mesh()
+    t = trimesh.Trimesh(np.asarray(m.vert_properties)[:, :3], np.asarray(m.tri_verts), process=False)
+    assert t.is_watertight
+    return t
+
+
+NETCOL = {"GND": "#3a3a3a", "BAT": "#d62728", "3V3": "#ff7f0e"}
+NETNAME = {"BAT": "BAT+ (battery, 3.0-4.2 V)", "LEDA": "LED+ (after R1)"}
+col = lambda n: NETCOL.get(n, "#b87333")
+COLNAME = {"#d62728": "red", "#111111": "black", "#1f77b4": "blue", "#2ca02c": "green", "#ff7f0e": "orange",
+           "#f2c200": "yellow", "#e377c2": "pink/any"}
 
 
 if __name__ == "__main__":
+    os.chdir(HERE)
     e = 0.02
     grooves = allcu.buffer(CLEAR, join_style=2)
-    male = solid([(outline - male_holes, 0, BASE_T), (allcu - male_holes, BASE_T - e, BASE_T + RIDGE_H)])
+    male = solid([(outline - male_holes - male_labels, 0, TEXT_D),          # J references engraved on the outer face
+                  (outline - male_holes, TEXT_D - e, BASE_T),
+                  (allcu, BASE_T - e, BASE_T + RIDGE_H)])                   # ridges stay whole: no hole crosses them
     open_ = unary_union([windows, cover_holes])
     female = solid([(outline - grooves - open_, 0, GROOVE_D),
                     (outline - open_, GROOVE_D - e, FEMALE_T - TEXT_D),
@@ -242,7 +403,7 @@ if __name__ == "__main__":
     female.apply_translation(-female.bounds[0])
     male.export(f"{NAME}_male.stl")
     female.export(f"{NAME}_female.stl")
-    print("male", male.extents.round(2), male.is_watertight, "| female", female.extents.round(2), female.is_watertight)
+    print("male", male.extents.round(2), "watertight", male.is_watertight, "| female", female.extents.round(2), "watertight", female.is_watertight)
     print(f"minimum copper gap between nets: {mingap:.2f} mm")
     for n, segs in routes.items():
         print(f"  {n:6s} path {sum(math.dist(a, b) for a, b, _ in segs):5.1f} mm in {len(segs)} strip(s)")
@@ -251,9 +412,8 @@ if __name__ == "__main__":
         print(f"  {n:6s} {w:.1f} x {L:.1f}")
 
     # ------------- drawings -------------
-    NETCOL = {"GND": "#3a3a3a", "5V": "#d62728", "3V3": "#ff7f0e"}
-    col = lambda n: NETCOL.get(n, "#b87333")
     halo = [pe.withStroke(linewidth=2.2, foreground="white")]
+    PURPLE, TEAL = "#6a1b9a", "#00796b"
 
     def draw_geom(ax, g, **kw):
         gs = list(g.geoms) if hasattr(g, "geoms") else [g]
@@ -268,136 +428,177 @@ if __name__ == "__main__":
             draw_geom(ax, g, fc=col(n), ec="none", alpha=0.30 if faint else 0.9, zorder=2)
         draw_geom(ax, module_outline, fc="none", ec="#1565c0", lw=1.0, ls="--", zorder=6)
         for x, y in MOUNT:
-            draw_geom(ax, slot(x, y, M3_D, M3_SLOT), fc="white", ec="#555", lw=0.8, zorder=5)
+            draw_geom(ax, mslot(x, y), fc="white", ec="#555", lw=0.8, zorder=5)
+        for x, y in SUPPORT:
+            ax.add_patch(Circle((x, y), SUPPORT_R, fc="none", ec="#555", lw=0.8, ls=":", zorder=5))
         for n, (x, y) in pin.items():
-            used = n in USE
-            ax.add_patch(Circle((x, y), PIN_HOLE / 2, fc="white" if not used else "#222", ec="#222", lw=0.6, zorder=7))
-        for ref, val, leads, body, d in parts:
-            draw_geom(ax, body, fc="none", ec="#6a1b9a", lw=1.1, ls="--", zorder=6)
+            ax.add_patch(Circle((x, y), PIN_HOLE / 2, fc="#222" if n in USE else "white", ec="#222", lw=0.6, zorder=7))
+        for ref, val, leads, body, d, _ in parts:
+            draw_geom(ax, body, fc="none", ec=PURPLE, lw=1.1, ls="--", zorder=6)
             for pos, net, mark in leads:
-                ax.add_patch(Circle(pos, d / 2, fc="#6a1b9a", ec="#222", lw=0.4, zorder=7))
+                ax.add_patch(Circle(pos, d / 2, fc=PURPLE, ec="#222", lw=0.4, zorder=7))
+        for ref, comp, xs, y, body in headers:
+            draw_geom(ax, body, fc="none", ec=TEAL, lw=1.1, ls="--", zorder=6)
+            ax.add_patch(Rectangle((xs[0] - 0.9, y - 0.9), 1.8, 1.8, fc="none", ec=TEAL, lw=1.0, zorder=8))   # pin 1
+
+    def part_tags(ax, small=False):
+        fs = 7 if small else 7.5
+        tags = {"J1": (J1X[1], Y_RAIL - 3.0, "J1 servo − + S", "center"),
+                "C1": (C1_C[0], C1_C[1] - 2.6, "C1\n1000µF", "center"),
+                "R2": (R2V[0] + 1.2, R2V[1] + 1.6, "R2 100k", "left"), "R3": (R3V[0] + 1.2, Y_R3 - 0.8, "R3 100k", "left"),
+                "BZ1": (X_B + 6.6, (BZB[1] + BZG[1]) / 2 + 3.0, "BZ1\npiezo", "left"), "R1": (BT[2] + 2.0, (Y_R1T + Y_R1B) / 2, "R1\n68Ω", "left")}
+        for ref, (x, y, t, ha) in tags.items():
+            ax.text(x, y, t, ha=ha, va="center", fontsize=fs, color=PURPLE, fontweight="bold", path_effects=halo, zorder=11)
+        ax.text(C1P[0] + 0.8, C1P[1] + 0.6, "+", fontsize=10, color="#d62728", fontweight="bold", path_effects=halo, zorder=11)
+        ax.text(BZB[0] + 0.8, BZB[1] + 0.4, "+", fontsize=10, color="#d62728", fontweight="bold", path_effects=halo, zorder=11)
+        short = {"J2": "J2 cell", "J3": "J3 ESP bat", "J4": "J4 HX711", "J5": "J5 button"}
+        for ref, comp, xs, y, body in headers:
+            b = body.bounds
+            ax.text((b[0] + b[2]) / 2, b[3] + 0.8, short[ref], ha="center", va="center",
+                    fontsize=fs - 1.0, color=TEAL, fontweight="bold", path_effects=halo, zorder=11)
 
     # ---- board view (pad map)
-    fig, ax = plt.subplots(figsize=(11, 10.5))
+    fig, ax = plt.subplots(figsize=(11, 12))
     board(ax)
     for name, (w, net) in wins.items():
         draw_geom(ax, w, fc="none", ec="#00a0c0", lw=0.9, zorder=8)
     for n, (x, y) in pin.items():
         left = x < cx
         used = n in USE
-        lab = n.replace("IO", "GPIO") + (f" = {USE[n]}" if used and USE[n] not in ("5V", "GND", "3V3") else "")
-        ax.text(x + (-10.9 if left else 10.9) - (9 if left else -9), y, lab, ha="right" if left else "left", va="center",
+        nm = SILK.get(n, n.replace("IO", ""))
+        lab = (f"{USE[n]} = " if used and USE[n] not in ("GND", "3V3") else "") + (nm if n in SILK else "GPIO" + nm)
+        ax.text(-2.0 if left else W + 2.0, y, lab, ha="right" if left else "left", va="center",
                 fontsize=8, color="#111" if used else "#aaa", fontweight="bold" if used else "normal")
-        ax.plot([x + (-1.0 if left else 1.0), x + (-19.6 if left else 19.6)], [y, y], color="#111" if used else "#ccc", lw=0.5, ls=":", zorder=3)
-    LABROW = {'H1': 0, 'H3': 1, 'H2': 2, 'H4': 0, 'H5': 1, 'H6': 2}
-    LABX = {'H1': -6, 'H3': -3, 'H2': 0, 'H4': 0, 'H5': 3, 'H6': 7}
+        ax.plot([0 if left else x + 1.0, x - 1.0 if left else W], [y, y], color="#111" if used else "#ccc", lw=0.5, ls=":", zorder=3)
     for c in connections:
-        hid, (x, y), net, comp, term, wc, lab = c
-        ax.add_patch(Circle((x, y), WIRE_HOLE / 2, fc="white", ec="#111", lw=0.9, zorder=9))
-        txt = f"{hid} {lab}" + (f" ({GPIO[net]})" if net in GPIO else "")
-        ax.annotate(txt, (x, y), xytext=(x + LABX[hid], -4.0 - 2.4 * LABROW[hid]), ha="center", fontsize=8, fontweight="bold",
-                    arrowprops=dict(arrowstyle="-", lw=0.5, color="#555"), zorder=10)
-    for (p, net) in spares:
-        ax.add_patch(Circle(p, WIRE_HOLE / 2, fc="none", ec="#111", lw=0.9, zorder=9))
-        ax.annotate("spare GND", p, xytext=(p[0] + 6, -4.0), ha="center", fontsize=8, arrowprops=dict(arrowstyle="-", lw=0.5, color="#555"))
-    ax.text(5.9, 29.0, "C1\n1000 uF", ha="center", va="bottom", fontsize=8, color="#6a1b9a", fontweight="bold", path_effects=halo, zorder=11)
-    ax.text(X_5V + 0.9, Y_CAP + 1.6, "+", fontsize=11, color="#d62728", fontweight="bold", path_effects=halo, zorder=11)
-    ax.text(X_CAPN - 0.4, Y_CAP + 1.6, "−", fontsize=11, color="#111", fontweight="bold", ha="right", path_effects=halo, zorder=11)
-    ax.annotate("J1 servo header\n(−, +, S)", (X_5V, Y_HDR), xytext=(-14, 14), ha="center", fontsize=8, color="#6a1b9a", fontweight="bold",
-                arrowprops=dict(arrowstyle="-", lw=0.5, color="#6a1b9a"))
-    ax.text(cx, H - 11, "ESP32-C3 SuperMini\n(on the OTHER side,\nUSB at the notch)", ha="center", va="center", fontsize=8, color="#1565c0", path_effects=halo, zorder=11)
-    ax.text(cx, H + 2.2, "USB-C", ha="center", fontsize=9, color="#1565c0")
-    for (x, y), t in zip(MOUNT, ("M3 → base insert", "M3 → base insert", "M3 → adapter post", "M3 → adapter post")):
-        ax.text(x, y + (4.2 if y > 20 else -4.6), t, ha="center", fontsize=7, color="#555", path_effects=halo, zorder=11)
+        pid, (x, y), net, comp, term, wc, lab = c
+        ax.add_patch(Circle((x, y), JST_HOLE / 2, fc=TEAL, ec="#111", lw=0.5, zorder=9))
+    # pin tables of the JST headers, beside the board
+    for k, (ref, comp, xs, y, body) in enumerate(headers):
+        rows = [c for c in connections if c[0].startswith(ref + ".")]
+        txt = f"{ref} → {comp}\n" + "\n".join(f"  pin {c[0][-1]}: {c[6]:3s} ({c[4]}){'  ' + GPIO[c[2]] if c[2] in GPIO else ''}" for c in rows)
+        tx, ty = ((-30, 22 - 9 * k) if k < 2 else (W + 3, 6 - 14 * (k - 2)))
+        ax.text(tx, ty, txt, fontsize=7.2, family="monospace", va="top", color=TEAL)
+    part_tags(ax)
+    ax.text(cx, H - 30, "LOLIN32 Lite\n(on the OTHER side,\ncomponents up,\nUSB-C at this end ↑,\nsticks out 1.6 mm)", ha="center", va="center", fontsize=8, color="#1565c0", path_effects=halo, zorder=11)
+    ax.text(USB_X, H + 1.2, "USB-C", ha="center", fontsize=8, color="#1565c0")
+    for (x, y) in MOUNT:
+        ax.text(x, y + (3.6 if y > 20 else -3.4), "M3", ha="center", fontsize=7, color="#555", path_effects=halo, zorder=11)
+    for (x, y) in SUPPORT:
+        ax.text(x, y, "support\n(no screw)", ha="center", va="center", fontsize=6, color="#555", path_effects=halo, zorder=11)
     from matplotlib.lines import Line2D
-    ax.legend(handles=[Rectangle((0, 0), 1, 1, fc=col("GND")), Rectangle((0, 0), 1, 1, fc=col("5V")), Rectangle((0, 0), 1, 1, fc=col("3V3")),
-                       Rectangle((0, 0), 1, 1, fc=col("x")), Line2D([], [], color="#00a0c0"), Line2D([], [], color="#1565c0", ls="--"), Line2D([], [], color="#6a1b9a", ls="--")],
-              labels=["GND", "5V", "3V3", "signal", "solder window in the cover", "module outline", "on-board part body (other side)"],
-              loc="upper left", bbox_to_anchor=(1.0, 1.0), fontsize=8, frameon=False)
-    ax.set_xlim(-34, W + 34); ax.set_ylim(-14, H + 5); ax.set_aspect("equal"); ax.axis("off")
-    ax.set_title("Feeder PCB – board view (seen from the COVER side; module pin columns are mirrored)", fontsize=11)
+    ax.legend(handles=[Rectangle((0, 0), 1, 1, fc=col("GND")), Rectangle((0, 0), 1, 1, fc=col("BAT")), Rectangle((0, 0), 1, 1, fc=col("3V3")),
+                       Rectangle((0, 0), 1, 1, fc=col("x")), Line2D([], [], color="#00a0c0"), Line2D([], [], color="#1565c0", ls="--"),
+                       Line2D([], [], color=PURPLE, ls="--"), Line2D([], [], color=TEAL, ls="--"), Rectangle((0, 0), 1, 1, fc="none", ec=TEAL)],
+              labels=["GND", "BAT+ (battery)", "3V3", "signal", "solder window in the cover", "module outline", "on-board part body (other side)",
+                      "JST PH header body (other side)", "JST pin 1"],
+              loc="upper left", bbox_to_anchor=(1.02, 1.0), fontsize=8, frameon=False)
     draw_geom(ax, labels, fc="#9aa0a6", ec="none", alpha=0.55, zorder=4)
-    ax.text(W + 3, 2, "grey text = labels engraved\non the cover", fontsize=7.5, color="#777")
-    plt.savefig(f"{NAME}_padmap.png", dpi=130, bbox_inches="tight"); plt.close()
+    ax.text(-30, -4, "grey text = labels engraved on the cover\nholes sit BESIDE the copper: solder pin + copper together", fontsize=7.5, color="#777")
+    ax.set_xlim(-32, W + 32); ax.set_ylim(-26, H + 4); ax.set_aspect("equal"); ax.axis("off")
+    ax.set_title("Feeder PCB (LOLIN32 Lite) – board view, seen from the COVER side", fontsize=11)
+    plt.savefig(f"{NAME}_padmap.png", dpi=260, bbox_inches="tight"); plt.close()
 
     # ---- connected view
-    fig, ax = plt.subplots(figsize=(14, 10.5))
+    fig, ax = plt.subplots(figsize=(15, 12))
     board(ax, faint=True)
-    ax.text(cx, H - 11, "ESP32-C3 SuperMini\nplugs in from the other side", ha="center", va="center", fontsize=8, color="#1565c0", path_effects=halo, zorder=11)
-    ax.text(5.9, 29.0, "C1 1000 uF\n(+ on the right)", ha="center", va="bottom", fontsize=7.5, color="#6a1b9a", fontweight="bold", path_effects=halo, zorder=11)
-    ax.text(X_5V, Y_HDR + 2.4, "J1", ha="center", fontsize=7.5, color="#6a1b9a", fontweight="bold", path_effects=halo, zorder=11)
+    part_tags(ax, small=True)
+    ax.text(cx, H - 30, "LOLIN32 Lite\nplugs in from the other side\n(not wires: header pins)", ha="center", va="center", fontsize=8, color="#1565c0", path_effects=halo, zorder=11)
+    ax.text(cx + 10, -26.5, "On-board parts (purple) are soldered directly. JST PH headers (teal) are soldered the same way; the cables plug in on the module side.",
+            ha="center", fontsize=7.5, color=PURPLE)
 
     def comp_box(x, y, w, h, title, terms, side):
         ax.add_patch(Rectangle((x, y), w, h, fc="#eef3f8", ec="#333", lw=1.0, zorder=3))
-        ax.text(x + w / 2, (y - 1.5) if side == "top" else (y + h + 1.0), title, ha="center", va="top" if side == "top" else "bottom", fontsize=9, fontweight="bold")
+        ax.text(x + w / 2, y + h + 1.0, title, ha="center", va="bottom", fontsize=9, fontweight="bold")
         pts = {}
         for i, t in enumerate(terms):
-            if side == "top":
-                tx, ty = x + w * (i + 0.5) / len(terms), y + h
-                ax.text(tx, ty - 1.8, t, ha="center", va="top", fontsize=8)
-            else:
-                tx, ty = (x + w if side == "right" else x), y + h * (len(terms) - i - 0.5) / len(terms)
-                ax.text(tx + (-1.5 if side == "right" else 1.5), ty, t, ha="right" if side == "right" else "left", va="center", fontsize=8)
+            tx = x + w if side == "right" else x
+            ty = y + h * (len(terms) - i - 0.5) / len(terms)
+            ax.text(tx + (-1.2 if side == "right" else 1.2), ty, t, ha="right" if side == "right" else "left", va="center", fontsize=8)
             pts[t] = (tx, ty)
         return pts
 
-    btn = comp_box(-4.0, -27.0, 14.0, 9.0, "Push button\n(base wall)", ["NO", "C"], "top")
-    hx = comp_box(22.0, -27.0, 26.0, 9.0, "HX711 board (in the scale pan)\n", ["VCC", "SCK", "GND", "DT"], "top")
-    srv = comp_box(-38.0, 6.0, 14.0, 12.0, "Servo plug", ["− brown", "+ red", "S orange"], "right")
-    ax.add_patch(Rectangle((56.0, -29.0), 24.0, 13.0, fc="#f0f0f0", ec="#999", lw=0.8, zorder=3))
-    ax.text(68.0, -22.5, "Load cell\n(4 wires to the HX711,\nnot on this board)", ha="center", va="center", fontsize=7, color="#777")
-    ax.plot([48.0, 56.0], [-22.5, -22.5], color="#999", lw=2.5, zorder=2)
-    term = {"Push button 22 mm": btn, "HX711 board": hx}
-    lane = {"H1": -7.0, "H2": -9.0, "H3": -15.0, "H4": -13.0, "H5": -11.0, "H6": -9.0}
-    for hid, (x, y), net, comp, t, wc, lab in connections:
+    holder = comp_box(-46, 58.0, 20, 9.0, "18650 holder (J2)", ["+", "−"], "right")
+    esp = comp_box(-46, 36.0, 20, 9.0, "LOLIN32 battery pads\n(JST socket removed) (J3)", ["+", "−"], "right")
+    srv = comp_box(-46, 10.0, 20, 12.0, "Servo plug\n(onto J1)", ["− brown", "+ red", "S orange"], "right")
+    BX = W + 20
+    btn = comp_box(BX, 40.0, 22, 18.0, "22 mm button (J5)\n(switch + red LED)", ["LED−", "LED+", "C", "NO"], "left")
+    hx = comp_box(BX, 12.0, 22, 18.0, "HX711 board (J4)\n(in the scale pan)", ["VCC", "DT", "GND", "SCK"], "left")
+    ax.add_patch(Rectangle((BX + 30, 12.0), 18, 18, fc="#f0f0f0", ec="#999", lw=0.8, zorder=3))
+    ax.text(BX + 39, 21.0, "Load cell\n4 wires to the\nHX711, not\non this board", ha="center", va="center", fontsize=7, color="#777")
+    ax.plot([BX + 22, BX + 30], [21, 21], color="#999", lw=2.5, zorder=2)
+    term = {"18650 holder": holder, "LOLIN32 battery pads": esp, "HX711 board": hx, "22 mm button": btn}
+    right = sorted([c for c in connections if c[1][0] > cx], key=lambda c: c[1][0])
+    routes_draw = {}
+    for r, c in enumerate(right):                     # leftmost pin: lowest lane, innermost terminal -> no crossings
+        pid, (x, y) = c[0], c[1]
+        tx, ty = term[c[3]][c[4]]
+        yl, xl = -6.0 - 1.6 * (len(right) - 1 - r), BX - 3.0 - 1.0 * r
+        routes_draw[pid] = ([x, x, xl, xl, tx], [y, yl, yl, ty, ty])
+    # left side: each pair leaves to the left above (+) and below (−) its row
+    lane = {"J2.1": -2.0, "J2.2": -4.0, "J3.1": -6.0, "J3.2": -8.0}
+    for pid, (x, y), net, comp, t, wc, lab in connections:
+        if pid not in lane:
+            continue
         tx, ty = term[comp][t]
-        yl = lane[hid]
-        ax.plot([x, x, tx, tx], [y, yl, yl, ty], color=wc, lw=2.0, zorder=8, solid_joinstyle="round", path_effects=[pe.withStroke(linewidth=3.2, foreground="white")])
-        ax.add_patch(Circle((x, y), WIRE_HOLE / 2 + 0.2, fc=wc, ec="#111", lw=0.6, zorder=9))
-        ax.text(x + 1.5, y + 0.2, hid, fontsize=7.5, fontweight="bold", path_effects=halo, zorder=12)
-        ax.text(tx + 0.8, ty + 1.2, hid, fontsize=7.5, fontweight="bold", path_effects=halo, zorder=12)
-    for (p, net) in spares:
-        ax.add_patch(Circle(p, WIRE_HOLE / 2 + 0.2, fc="none", ec="#111", lw=0.9, zorder=9))
-        ax.text(p[0] + 1.6, p[1] - 2.6, "spare", fontsize=7, zorder=12, path_effects=halo)
-    for (lead, tname, wc) in (((X_5V - PITCH, Y_HDR), "− brown", "#8b4513"), ((X_5V, Y_HDR), "+ red", "#d62728"), ((X_5V + PITCH, Y_HDR), "S orange", "#ff7f0e")):
+        ye = y + (1.3 if t == "+" else -1.3)
+        routes_draw[pid] = ([x, x, lane[pid], lane[pid], tx], [y, ye, ye, ty, ty])
+    for pid, (x, y), net, comp, t, wc, lab in connections:
+        px, py_ = routes_draw[pid]
+        tx, ty = px[-1], py_[-1]
+        ax.plot(px, py_, color=wc, lw=1.6, zorder=8, solid_joinstyle="round", path_effects=[pe.withStroke(linewidth=2.8, foreground="white")])
+        ax.add_patch(Circle((x, y), JST_HOLE / 2 + 0.25, fc=wc, ec="#111", lw=0.6, zorder=9))
+        if x > cx:
+            ax.text(x, y + 1.4, pid, fontsize=5.5, fontweight="bold", ha="center", rotation=90, va="bottom", path_effects=halo, zorder=12)
+        else:
+            ax.text(x + 1.0, y + (0.9 if t == "+" else -1.6), pid, fontsize=6, fontweight="bold", ha="left", path_effects=halo, zorder=12)
+        ax.text(tx + (-6.0 if tx < 0 else 0.8), ty + 1.0, pid, fontsize=7, fontweight="bold", path_effects=halo, zorder=12)
+    order = ["− brown", "+ red", "S orange"]
+    for (lead, tname, wc) in (((J1X[0], Y_J), "− brown", "#8b4513"), ((J1X[1], Y_J), "+ red", "#d62728"), ((J1X[2], Y_J), "S orange", "#ff7f0e")):
         tx, ty = srv[tname]
-        ax.plot([tx, tx + 6 + (lead[0] - 5.0), lead[0]][0:1] + [tx + 3.0 + 1.6 * ["− brown", "+ red", "S orange"].index(tname)] * 2 + [lead[0]],
-                [ty, ty, lead[1] - 0.0, lead[1]][0:2] + [0.5 - 1.8 * ["S orange", "+ red", "− brown"].index(tname)] * 0 + [lead[1], lead[1]][0:2],
-                color=wc, lw=2.0, zorder=8, alpha=0.0)
-        ax.plot([tx, -20.0 + 2.2 * ["− brown", "+ red", "S orange"].index(tname), -20.0 + 2.2 * ["− brown", "+ red", "S orange"].index(tname), lead[0], lead[0]],
-                [ty, ty, 1.5 - 1.7 * ["S orange", "+ red", "− brown"].index(tname) - 4.0, 1.5 - 1.7 * ["S orange", "+ red", "− brown"].index(tname) - 4.0, lead[1]],
-                color=wc, lw=2.0, zorder=8, ls=(0, (4, 1.5)), path_effects=[pe.withStroke(linewidth=3.2, foreground="white")])
-    ax.text(-31.0, 1.5, "the servo plug pushes straight onto J1\n(dashed = which plug pin goes on which header pin)", ha="center", va="top", fontsize=7.5, color="#444")
-    tbl = "WIRES  (hole → label on the cover → goes to → colour → GPIO)\n" + "\n".join(
-        f"  {hid}  {lab:4s} → {comp}: {t:3s}  {dict([('#f2c200','yellow'),('#111111','black'),('#ff7f0e','orange'),('#1f77b4','blue'),('#2ca02c','green')])[wc]:6s} {GPIO.get(net, '')}"
-        for hid, pos, net, comp, t, wc, lab in connections)
-    tbl += "\n\nON-BOARD PARTS  (soldered directly, body on the module side)\n" + \
-        "  C1  1000 uF electrolytic   between 5V (+) and GND (−)\n  J1  3-pin header           GND (−) / 5V (+) / SERVO (S) = GPIO1\n  U1  ESP32-C3 SuperMini     USB-C at the notch"
-    ax.text(W + 9, H + 2, tbl, fontsize=8, family="monospace", va="top")
-    ax.set_xlim(-42, W + 78); ax.set_ylim(-32, H + 5); ax.set_aspect("equal"); ax.axis("off")
-    ax.set_title("Feeder PCB – connected view (cover side up): what goes into each hole", fontsize=11)
-    plt.savefig(f"{NAME}_connected.png", dpi=125, bbox_inches="tight"); plt.close()
+        k = order.index(tname)
+        xa = -6.8 - 1.6 * k
+        ya = Y_J - 4.5 - 1.4 * k
+        ax.plot([tx, xa, xa, lead[0], lead[0]], [ty, ty, ya, ya, lead[1]], color=wc, lw=1.6, zorder=8, ls=(0, (4, 1.5)),
+                path_effects=[pe.withStroke(linewidth=2.8, foreground="white")])
+    ax.text(-36, 7.5, "plug pushes straight onto J1\n(dashed: plug pin → header pin)", ha="center", va="top", fontsize=7, color="#444")
+    tbl = "CABLES  (connector pin → net → goes to → colour → GPIO)\n" + "\n".join(
+        f"  {pid:5s} {NETNAME.get(net, net)[:4]:4s} → {comp}: {t:4s} {COLNAME[wc]:8s} {GPIO.get(net, '')}"
+        for pid, pos, net, comp, t, wc, lab in connections)
+    tbl += "\n\nON-BOARD PARTS  (body on the module side)\n" + "\n".join(
+        f"  {ref:3s} {val:34s} " + " / ".join(f"{NETNAME.get(n, n)}{('(' + m + ')') if m and m not in ('S',) else ''}" for _, n, m in leads)
+        for ref, val, leads, _, _, _ in parts)
+    tbl += "\n  U1  WEMOS LOLIN32 Lite                  USB-C at the notch end, 1.6 mm past the edge"
+    tbl += "\n\nJST PH (2.0 mm): 2 × 2-pin (J2, J3) + 2 × 4-pin (J4, J5) straight headers B2B-PH-K-S / B4B-PH-K-S + matching cables."
+    tbl += "\nPre-crimped cables have no fixed colour order: check each one against this table before powering up."
+    ax.text(-46, -30, tbl, fontsize=7.4, family="monospace", va="top")
+    ax.set_xlim(-50, W + 72); ax.set_ylim(-96, H + 8); ax.set_aspect("equal"); ax.axis("off")
+    ax.set_title("Feeder PCB (LOLIN32 Lite) – connected view, cover side up: what plugs into each connector", fontsize=11)
+    plt.savefig(f"{NAME}_connected.png", dpi=240, bbox_inches="tight"); plt.close()
 
     # ---- 1:1 cutting template, A4
     fig = plt.figure(figsize=(210 / 25.4, 297 / 25.4))
     ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, 210); ax.set_ylim(0, 297); ax.axis("off")
-    ax.text(15, 282, "Feeder PCB – copper cutting template, print at 100 % (no scaling)", fontsize=12, fontweight="bold")
-    ax.add_patch(Rectangle((15, 270), 50, 3, fc="#111")); ax.text(68, 270.3, "check: this bar must measure exactly 50 mm", fontsize=9)
-    ox, oy = 20, 205
-    ax.text(ox, oy + H + 6, "Assembled layout (cover side)", fontsize=10, fontweight="bold")
+    ax.text(15, 284, "Feeder PCB (LOLIN32 Lite) – copper cutting template, print at 100 % (no scaling)", fontsize=11, fontweight="bold")
+    ax.add_patch(Rectangle((15, 272), 50, 3, fc="#111")); ax.text(68, 272.3, "check: this bar must measure exactly 50 mm", fontsize=9)
+    ox, oy = 20, 180
+    ax.text(ox, oy + H + 4, "Assembled layout (cover side)", fontsize=10, fontweight="bold")
     draw_geom(ax, affinity.translate(outline, ox, oy), fc="none", ec="#777", lw=0.6, zorder=1)
     for n, g in copper.items():
         draw_geom(ax, affinity.translate(g, ox, oy), fc=col(n), ec="#111", lw=0.3, alpha=0.9, zorder=2)
-    for n, (x, y) in pin.items():
-        ax.add_patch(Circle((x + ox, y + oy), 0.5, fc="white", ec="#111", lw=0.3, zorder=3))
-    ax.text(ox + W + 8, oy + H - 2, "Every trace is made of plain rectangles.\nOverlap them at the corners and solder the\noverlap through the round window there.\n\nGND = dark, 5V = red, 3V3 = orange, signals = copper.", fontsize=8.5, va="top")
-    ax.text(15, 190, "Strips to cut (width × length, mm)", fontsize=10, fontweight="bold")
-    x, y = 15, 180
+    for _, pos, d, _, _ in hole_list:
+        ax.add_patch(Circle((pos[0] + ox, pos[1] + oy), d / 2, fc="white", ec="#111", lw=0.3, zorder=3))
+    ax.text(ox + W + 8, oy + H - 2, "Every trace is made of plain rectangles.\nOverlap them at the corners and solder the\noverlap through the round window there.\n\n"
+            "No hole goes through the copper: the pins\ncome up beside the strips (white circles)\nand are soldered to them in the windows.\n\n"
+            "GND = dark, BAT+ = red, 3V3 = orange,\nsignals = copper.\n\nThe GND spine is two pieces (it is longer\nthan the tape): overlap them at the window\nhalfway down.",
+            fontsize=8.5, va="top")
+    ax.text(15, 168, "Strips to cut (width × length, mm)", fontsize=10, fontweight="bold")
+    x, y = 15, 158
     for n, w, L in sorted(pieces, key=lambda p: -p[2]):
         if x + L > 195:
             x, y = 15, y - 11
         ax.add_patch(Rectangle((x, y), L, w, fc=col(n), ec="#111", lw=0.4))
         ax.text(x, y - 3.4, f"{n}  {w:.1f} × {L:.1f}", fontsize=7)
-        x += L + 9
-    fig.savefig(f"{NAME}_cut_template.pdf"); plt.close()
-    print("ok")
+        x += L + 6
+    plt.savefig(f"{NAME}_cut_template.pdf"); plt.close()
+    print("written:", [f for f in sorted(os.listdir(HERE)) if f.startswith(NAME)])

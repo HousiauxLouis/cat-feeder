@@ -4,20 +4,35 @@ This file is project memory for Claude Code. Read it fully before touching anyth
 
 ## Who / how to work with the user
 - Louis, Brussels. Writes in English or French; **answer in the language of his message**.
-- He has **already printed and assembled everything**. Never change a printed part unless he asks; if a fix
-  needs a reprint, say which part(s) and why. Prefer fixes on small/cheap parts.
+- **Build 1** (ESP32-C3, USB) is printed and in use: `out_v2/`, `firmware/feeder_v3`, `legacy/pcb_esp32c3_build1/`
+  and `docs/ASSEMBLY_build1.md` describe it — never change those files. The scripts now model **build 2**
+  (LOLIN32 Lite + 18650, `out_v3/`). Once build 2 is printed, the same rule applies to it: never change a printed
+  part unless he asks; if a fix needs a reprint, say which part(s) and why. Prefer fixes on small/cheap parts.
 - He often asks to **undo** a change: keep changes minimal and easy to revert; mention what changed.
 - Keep answers concise; state assumptions (dimensions you guessed, hardware you assumed).
 - After any CAD change: re-run the checks (below), regenerate only the changed STLs, update `docs/ASSEMBLY.md`.
 
-## Hardware (as built)
+## Hardware, build 2 (in design, Dec 2026)
+- WEMOS LOLIN32 Lite (USB-C version, JST-PH battery socket on the USB edge, no BOOT button, LED GPIO22 active LOW)
+  + one 18650 in a holder in the base. **Servo straight on the battery** (Louis' choice, no boost / no MOSFET).
+  Button LED is red, rated 3–6 V → GPIO13 via R1 68 Ω. Passive piezo BZ1 on GPIO25. Battery divider 100k/100k → GPIO36.
+- Pins (PCB `pcb/make_pcb.py` and `firmware/feeder_v4` agree): servo 27, button 4, button LED 13, buzzer 25,
+  VBAT 36, HX711 DT 18 / SCK 17, HX711 VCC on 3V3.
+- LOLIN32 Lite pin rows read from Louis' photo (components up, antenna up): left VP VN EN 34 35 32 33 25 26 27 14 12 G,
+  right 3V 22 19 23 18 5 17 16 4 0 2 15 13. `PIN1_FROM_USB_EDGE` 13.1 mm and USB/JST offsets are photo estimates.
+- Mechanical changes vs build 1: hopper screwed to the shelf module (2 tabs + bosses, M3 from below), module ears
+  screwed from BELOW through the floor (inserts in the ears; front ears moved to x 70 so a driver clears the plinth),
+  scale tray locked with 2 screws (arch 44 wide), floor slot for the scale wires, plinth bottom plate (10b), one-piece sleeve (08), no flap (no hinge lugs on the base),
+  PCB on 3 base standoffs (no adapter) against the back wall: LOLIN32 JST socket REMOVED (battery wires on its pads),
+  module edge in a wall pocket, USB-C-sized hole. Bottom plate: round-head M3 in pockets. Holder: 1 M2 insert.
+
+## Hardware, build 1 (as built)
 - ESP32-C3 SuperMini, USB powered. Servo MG90S-type ("MF90", metal gear; an SG90 died). 22 mm side push button.
 - Scale: 5 kg bar load cell (75 mm, M4, hole pitch: close pair 7.2 mm, ends 61 mm) + HX711 board (VCC on 3V3).
   Load-cell wires → HX711: red E+, black E−, white A−, green A+.
 - **Actual wiring (firmware follows this):** servo signal GPIO4, button GPIO3 (to GND, INPUT_PULLUP),
   HX711 DT GPIO5, SCK GPIO7, BOOT button GPIO9, onboard LED GPIO8 (active LOW).
-  ⚠ The DIY PCB design (`pcb/make_pcb.py`) still routes servo→GPIO1 and button→GPIO0. Louis rewired by hand.
-  If the PCB is regenerated, update its pinout to 4/3 or tell him.
+  ⚠ Its DIY PCB (`legacy/pcb_esp32c3_build1/make_pcb.py`) still routes servo→GPIO1 and button→GPIO0; Louis rewired by hand.
 - Small kibble, hopper ~2.6 L (~1.2 kg). Bowl: bought, 145 mm top / 130 mm bottom / 37 mm tall.
 
 ## History (why it looks like this)
@@ -26,8 +41,9 @@ This file is project memory for Claude Code. Read it fully before touching anyth
 3. **Tilting shelf, "angle of repose" module** (`shelf_module.py`): kibble rests on a shelf under a lip; the servo tips the
    shelf (+ shake), a portion slides off into a 45° chute. Tested: works well. → v2 feeder built around it.
 4. Legs + spring/micro-switch scale → **plinth + round scale tray** (`base_v3.py`), then the switch scale → **bar load cell + HX711**.
-5. ESP32 cradle → **DIY copper-tape PCB** + adapter on existing base bosses (`pcb/`).
-6. Bowl ring + clip → **scale plate cover** (`plate_cover.py`, part 18 + 18b ring).
+5. ESP32 cradle → **DIY copper-tape PCB** + adapter on existing base bosses (now `legacy/pcb_esp32c3_build1/`).
+6. Bowl ring + clip → **scale plate cover** (`plate_cover.py`, part 18 + 18b ring; build 2: ring merged into 18).
+7. Build 2 (second feeder): battery + LOLIN32 Lite, new PCB, hopper screwed down, 2-screw tray lock, bottom plate.
 
 ## Layout of this folder
 ```
@@ -35,40 +51,42 @@ README.md           short overview for GitHub
 full_feeder_v2.py   main feeder (base, hopper, sleeve, lid, flap…), imports shelf_module as SM
 shelf_module.py     shelf, housing, key shaft, servo coupler, servo bracket
 base_v3.py          plinth, scale pan, scale plate, load-cell geometry; imports full_feeder_v2 as F
-plate_cover.py      scale plate cover + bowl edge ring; imports base_v3 as B
-pcb_adapter.py      adapter plate for the PCB (run from project root; adds pcb/ to sys.path)
-pcb/make_pcb.py     DIY PCB (male/female plates, pad map, cut template PDF) — run inside pcb/
-check_v2.py         interference/gap checks for the whole assembly
-firmware/feeder_v3/feeder_v3.ino   current firmware
-out_v2/             CURRENT STLs (all match what is printed)
-docs/ASSEMBLY.md    print/assembly guide, part table, hardware list   docs/images/ renders
-legacy/             old designs, reference only
+plate_cover.py      scale plate cover (build 2: bowl edge merged in); imports base_v3 as B
+pcb/make_pcb.py     build-2 DIY PCB (LOLIN32 Lite); importable (geometry only), outputs under __main__
+check_v2.py         interference/gap checks for the whole assembly (PCB, battery, screws from below…); "PROBLEMS: none"
+firmware/feeder_v4/ build-2 firmware (LOLIN32 Lite, battery, buzzer, light sleep)
+firmware/feeder_v3/ build-1 firmware (ESP32-C3) — frozen
+out_v3/             build-2 STLs (written by the scripts)
+out_v2/             build-1 STLs (match what is printed) — frozen
+docs/ASSEMBLY.md    build-2 guide; docs/ASSEMBLY_build1.md = build 1   docs/images/ renders
+legacy/             old designs + build-1 PCB/adapter, reference only
 ```
-Scripts also export obsolete parts into out_v2 (10_legs_x4, 12_bowl, 13_name_letters, 14/15 ESP32 cradle/clip,
-16_scale_base, 17b/17c bowl ring+clip, 18_bowl_pegs, 19_switch_shims). They are **not used** — delete after regenerating.
+Obsolete parts (legs, printed bowl, letters, ESP32 cradle/clip, spring scale, bowl rings) are still modelled but
+no longer exported.
 
 ### Current parts
-01 base · 02 shelf_housing · 03 shelf · 04 key_shaft · 05 servo_coupler · 06 servo_bracket · 07 hopper ·
-08a/08b sleeve rings + 08c/08d see-through slat bars (64 bars, wood PLA) · 09 lid · 09b lid seal (TPU) ·
-10 plinth · 11 flap (hung on a filament hinge) · 16 scale_pan · 17 scale_plate · 18 scale_plate_cover · 18b bowl_edge_ring ·
-pcb: feeder_pcb_male, feeder_pcb_female, feeder_pcb_adapter. Print orientations are in docs/ASSEMBLY.md.
+01 base · 02 shelf_housing · 02b housing_roof (build 2) · 03 shelf · 04 key_shaft · 05 servo_coupler · 06 servo_bracket · 07 hopper ·
+08 sleeve (build 2: one piece, closed skin, 64 slats alternating full / 1.5 mm lower, wood PLA; build 1 = 08a/08b rings + 64 glued bars) · 09 lid · 09b lid seal (TPU) ·
+10 plinth · 10b plinth_bottom_plate (build 2) · 11 flap (build 1 only; build 2 has none, `FLAP = False` drops the base's hinge lugs) · 16 scale_pan · 17 scale_plate ·
+18 scale_plate_cover (build 2: bowl edge merged, printed upright with supports; 18b ring = build 1 only) · pcb: feeder_pcb_male, feeder_pcb_female. Print orientations: docs/ASSEMBLY.md.
+Changed in build 2 vs build 1: 01, 02 (+ new 02b roof), 07, 08, 10, 16, 17, 18 (18b merged into it) (+ new 10b and PCB; 11 flap dropped); all others identical.
 
 ## Environment / commands
 ```bash
-pip install --break-system-packages "manifold3d==3.5.5" trimesh shapely mapbox_earcut matplotlib numpy
-# manifold3d 4.x removed FillRule -> scripts fail; pin 3.5.x
-python3 full_feeder_v2.py      # 01–11 (+ obsolete)
-python3 base_v3.py             # 10, 16, 17 (+ obsolete)
-python3 plate_cover.py         # 18, 18b (prints clearance checks)
-python3 pcb_adapter.py         # pcb/feeder_pcb_adapter.stl
-(cd pcb && python3 make_pcb.py)
-python3 check_v2.py            # overlaps must all be 0
+python3 -m venv .venv && .venv/bin/pip install "manifold3d==3.5.5" trimesh shapely mapbox_earcut matplotlib numpy
+# manifold3d 4.x removed FillRule -> scripts fail; pin 3.5.x. .venv/ is git-ignored; use .venv/bin/python below.
+(cd pcb && ../.venv/bin/python make_pcb.py)   # PCB first: the base reads its geometry (standoffs, USB position)
+.venv/bin/python full_feeder_v2.py      # 01–11 -> out_v3/
+.venv/bin/python base_v3.py             # 10, 10b, 16, 17
+.venv/bin/python plate_cover.py         # 18 (prints clearance checks)
+.venv/bin/python check_v2.py            # must end with "PROBLEMS: none"
 ```
 Renders were made with pyvista (offscreen) / matplotlib slices; Blender `bpy` for photo renders (optional).
 
-Firmware compile check (arduino-cli, esp32 core 2.0.x):
+Firmware compile check (arduino-cli; installed esp32 core is 4.0.0, the sketches also keep a 2.x LEDC fallback):
 ```bash
-arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc firmware/feeder_v3
+arduino-cli compile --fqbn esp32:esp32:lolin32-lite firmware/feeder_v4          # build 2
+arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc firmware/feeder_v3  # build 1
 ```
 Quirk seen with an old ctags: auto-generated prototypes came out typeless. Keep `servoWrite()` as the first function
 after the LEDC `#if/#endif` block and define functions before use, so no prototypes are needed.
@@ -86,17 +104,41 @@ after the LEDC `#if/#endif` block and define functions before use, so no prototy
   Servo bracket moved out 3 mm, horn slot 6 mm deep, M3×20. Lip = hopper spigot front wall, 20 mm over shelf;
   spigot back wall ("tongue") goes down to 1 mm above the shelf (stops crumbs). Duct 38×56. 45° chute ends at (87, 8).
 - Plinth 68 mm tall, same M4 inserts as the old legs; round bay BAY_R 80.4 centred at CX 148.5.
-- Scale pan PAN_R 80 (inner 77, rim 16), locked to plinth with one M3×16 at LOCK_Z 19 (back tab → plinth wall → hook block).
+- Scale pan PAN_R 80 (inner 77, rim 16), locked to plinth with two M3×16 at LOCK_Z 19, y ±8 (back tab → plinth wall → hook block).
+  Build 2: arch 44 wide, tongue 42, hook block y −21..13, wire hole y 15..18 z 6. Plinth posts end 5 above the floor
+  (bottom plate 10b, 4 × round-head M3 into inserts in the post bottoms, heads in pad pockets; notch for tongue/hook).
 - Scale plate PLATE_R 75.5, underside Z_FREE 21.2, top 25.2. Carried **only** by the load cell: fixed end bolted down to a
   pan pad, free end bolted up to a plate boss (4× M4×10, slots for pitch 9.8–12.6). HX711 on 2 posts (M3×6, one slotted).
-- Former overload-stop wells at (±62,0),(0,±62): Ø6.2×5.4 deep, Ø2.6 hole — now used by the cover's 4 pegs + M2×10/12 screws.
+- Cover screw points (former overload-stop wells) build 2: (56,0),(−62,0),(0,±62) — +x moved from 62 so every head is inside the
+  bowl edge. Wells Ø6.2×5.4 for the cover pegs, M2 insert hole Ø3.2×4.5 under each well (M2_INS_L 4), Ø2.6 below for the tip.
+  Cover: M2 round head, hole Ø2.4, head pocket Ø4.6×2.0; M2×10 (12 fits).
 - Plate cover: 2.5 mm deck, 2 mm skirt 1.5 mm off the pan, down to 1.5 mm above the floor (room for load-cell bending);
   outline = R 83.5 circle + back box minus plinth outline offset +1 mm (follows plinth incl. its r24 corners).
   Bowl seat centred 5.5 mm toward the plinth (rim 2.4 mm from bay wall). Clearances: plinth 1.0, pan 1.2, floor 1.5, flap 9.8.
-- PCB 43×44 mm; top two holes on base floor M3 inserts (x=-78, y=-40±17.5), M3×12 there, M3×10 into adapter posts.
-  Adapter puts the module where the old cradle was (USB-C at the wall hole).
+- Build-2 PCB rev 3 (diy-pcb skill update): pins/leads BESIDE the copper (tangent, solder bridge), never through it;
+  all off-board cables on JST PH 2.0 headers J2 cell, J3 LOLIN32 battery pads, J4 HX711, J5 button (servo keeps J1 2.54).
+  49.5×75 mm, cover side down at z 15 on 3 base standoffs (M3 inserts, 3 mm slots: set down ~3 mm from the wall,
+  slide back) + a 4th support post (no screw). Board x −86.7..−11.7, y −81.9..−32.4 (2 mm from the housing); the corner near
+  the base's rounded corner is cut (CORNER_C/R, asserted in full_feeder_v2). Module sticks out MOD_OH 1.6 into a wall
+  pocket (skin 0.98); USB-C at y −63.9 z 23.9, hole 9.4×3.6; cable overmold stops 1.2 mm from the port (USB_OH 0.5
+  is an estimate). `b2f()` maps board → feeder.
+  18650 holder 77×21 between rails at x −50, y −23..54, M2 insert hole at its middle. Scale-wire floor slot at (12, −68).
+- Plinth posts end 5 mm above the floor; bottom plate 2.5 mm + 5 mm pads under the posts with 6.6×2.8 head pockets.
+- Housing roof 02b (`SM.roof`): separate part on the side-wall top edges, x 24.4..82.8 (0.4 from spigot / hopper lip),
+  cheeks over the steep front edge to x 86.6, a nose (vertical + 55°) closes the slot under
+  the hopper lip to x 86.6; 2 × M3×8 into inserts in pads at x 50, y ±34.4. Pad tops follow the roof
+  plane (7.5°), so insert + screw holes are tilted 7.5° (normal to the roof), square to the faces. Shelf goes in first.
+- Hopper → module: tabs at x 21, y ±38, z 90–96 (gussets), hopper bosses 0.2 mm above, M3 insert, M3×10 from below.
+  Module ears 6 mm with inserts from below; ears at (−31.5, ±18), (70, ±35.4); M3×8 up through the floor.
+- Build-1 PCB 43×44 mm on an adapter over the old floor bosses (legacy/pcb_esp32c3_build1).
 
-## Firmware (firmware/feeder_v3/feeder_v3.ino)
+## Firmware build 2 (firmware/feeder_v4/feeder_v4.ino)
+- Same feeding logic as v3. Single button (GPIO4). LEDC servo on channel 0, buzzer on channel 2 (other timer).
+- Long press tare → beep (3 low beeps if HX711 silent). `b` battery mV, `p` beep. Battery < 3450 mV → button LED
+  flashes 1×/s until > 3600 mV (VBAT_CAL to trim). CPU 80 MHz; light sleep 100 ms between HX711 samples when idle
+  (awake 5 min after boot / Serial input; GPIO4 low wakes it). Battery life untested (servo idle current unknown).
+
+## Firmware build 1 (firmware/feeder_v3/feeder_v3.ino)
 - Servo via LEDC PWM (no library). HX711 bit-banged; median of 9 samples (~10 Hz). Tare offset + calibration factor in NVS
   (Preferences) → survive reboot.
 - Settings: REST_ANGLE 96, TILT_DIR −1, TILT_DEG 20, SHAKE_DEG 20 (peak = TILT+SHAKE), MAX_TILT 40,
@@ -110,5 +152,7 @@ after the LEDC `#if/#endif` block and define functions before use, so no prototy
 
 ## Open ideas / known risks (not done)
 - Empty-hopper detection (e.g. 3 bursts adding < 2 g → LED alarm).
-- Battery version: 18650 3500 mAh lasts ~2.4 days as-is; ~4 weeks with light sleep, HX711 power-down, servo power via MOSFET.
+- Build 2 battery life: measure servo idle current; if high, add a MOSFET to cut servo power, and power down the HX711.
+- Build 2 not test-printed: check LOLIN32 pin rows vs the pad map, PIN1_FROM_USB_EDGE, USB_DX and USB_OH before printing
+  the PCB plates and the base.
 - With MAX_TILT 40 the shelf edge passes 1–1.6 mm from the chute between 25–32° tilt: possible kibble pinch.

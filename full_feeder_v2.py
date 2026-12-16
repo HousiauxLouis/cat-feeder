@@ -18,6 +18,9 @@ set_circular_segments(96)
 NAME = "Lucy"           # name on the bowl ("" for none)
 
 import shelf_module as SM          # dispenser module, same coordinates as the base
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "pcb"))
+import make_pcb as P               # DIY PCB (LOLIN32 Lite): the base gets its standoffs and the USB-C tunnel
 
 INSERT_M3 = 4.0                  # hole for M3 heat insert
 INSERT_M4 = 5.6                  # hole for M4 heat insert
@@ -77,47 +80,104 @@ base = prism(outer, 0, BASE_H) - prism(inner, FLOOR_T, BASE_H + 1)
 x_in, x_out = BODY / 2 - BASE_WALL, BODY / 2
 assert abs(SM.OUT[0] - x_in) < 1e-6          # the module chute ends at the inner face of the front wall
 
-# ---------------- shelf module on the floor: 4 x M3 through ear + floor, nut underneath ----------------
+# ---------------- shelf module on the floor: 4 x M3 x 8 from BELOW through the floor into inserts in the ears ----------------
 for (mx, my) in SM.MOUNT:
     base -= cyl(10, CLEAR_M3 / 2, z=-1, x=mx, y=my)
-    base -= prism(CrossSection.circle(3.3, 6), -0.1, 1.2).translate((mx, my, 0))   # M3 nut can't turn (1.2 deep)
+    base -= cyl(1.6, 3.2, z=-0.1, x=mx, y=my)            # the screw head sinks 1.5 mm into the floor underside
 
 # front outlet: the module chute (45 deg, ends at x_in, z = SM.OUT[1]) continues through the wall
 def _cz(x):
     return SM.OUT[1] - (x - SM.OUT[0])
 outlet = CrossSection([[(x_in - 2, _cz(x_in - 2)), (x_out + 1, _cz(x_out + 1)), (x_out + 1, OUT_Z1), (x_in - 2, OUT_Z1)]])
 base -= outlet.extrude(OUT_W).rotate((90, 0, 0)).translate((0, OUT_W / 2, 0))
-# hinge lugs for the flap (with 45 deg gusset so they print without support)
-for s in (-1, 1):
-    y0, y1 = s * (OUT_W / 2 + 3.6), s * (OUT_W / 2 + 7.6)
-    lug = Manifold.batch_hull([box(x_out - 0.5, x_out + 6, min(y0, y1), max(y0, y1), HINGE_Z - 3, HINGE_Z + 3),
-                               box(x_out - 0.5, x_out, min(y0, y1), max(y0, y1), HINGE_Z - 9.5, HINGE_Z + 3)])
-    base += lug
-base -= cyl(80, 0.95, z=-40).rotate((90, 0, 0)).translate((HINGE_X, 0, HINGE_Z))   # 1.75 filament pin
+# build 2: NO flap -> no hinge lugs and no pin hole on the base (set FLAP = True to bring them back)
+FLAP = False
+if FLAP:
+    # hinge lugs for the flap (with 45 deg gusset so they print without support)
+    for s in (-1, 1):
+        y0, y1 = s * (OUT_W / 2 + 3.6), s * (OUT_W / 2 + 7.6)
+        lug = Manifold.batch_hull([box(x_out - 0.5, x_out + 6, min(y0, y1), max(y0, y1), HINGE_Z - 3, HINGE_Z + 3),
+                                   box(x_out - 0.5, x_out, min(y0, y1), max(y0, y1), HINGE_Z - 9.5, HINGE_Z + 3)])
+        base += lug
+    base -= cyl(80, 0.95, z=-40).rotate((90, 0, 0)).translate((HINGE_X, 0, HINGE_Z))   # 1.75 filament pin
 # side button: 22 mm metal push button in the plain 3 mm wall (its own head is the "knob";
 # no boss, the button accepts a panel of 5 mm max and needs room for its nut inside)
 base -= cyl(20, BUTTON_D / 2).rotate((-90, 0, 0)).translate((BUTTON_X, BODY / 2 - 10, BUTTON_Z))
-# ---------------- ESP32-C3 cradle + USB-C port at the back ----------------
-# Default board: ESP32-C3 SuperMini (22.52 x 18 mm, USB-C on a short edge).
-# For a Seeed XIAO ESP32C3 use PCB_L, PCB_W, USB_OH = 21.0, 17.8, 1.5
-PCB_L, PCB_W, PCB_T = 20.52, 18.0, 1.2        # pocket length (the SuperMini is sold as 22.5; set to your board)
-USB_OH = 1.0                     # how far the USB-C receptacle sticks out past the PCB
-USB_H = 3.26                     # receptacle height
-ESP_Y = -40.0                    # board centre line (back-left of the base)
-ESP_LEDGE_Z = 17.4               # underside of the PCB
+# ---------------- DIY PCB with the LOLIN32 Lite (pcb/make_pcb.py) on 4 standoffs, USB-C through the back wall ----------------
+# The board lies flat on the left side of the base (y < -32), USB end against the back wall. The LOLIN32's JST
+# socket is removed (battery wires soldered to its pads), so the module can reach the wall: it sticks out 1.6 mm past
+# the plates (P.MOD_OH) into a pocket in the wall, which leaves a 1.0-1.5 mm skin; the hole in that skin is only
+# USB-C plug sized. Install: set the board on its standoffs 2 mm from the wall, slide it back (slotted holes), screw.
 x_wall_in = -BODY / 2 + BASE_WALL                 # -87
-x_usb = x_wall_in + 0.3                          # receptacle face, 0.3 mm behind the wall
-x_pcb0 = x_usb + USB_OH                          # PCB edge on the USB side
-x_pcb1 = x_pcb0 + PCB_L                          # back edge of the PCB
-USB_Z = ESP_LEDGE_Z + PCB_T + USB_H / 2
-# USB-C shaped (stadium) hole, sized so the cable's plastic overmold passes through the wall
-usb_hole = CrossSection.square((12.4 - 7.0, 0.01), center=True).offset(3.5, JoinType.Round).extrude(8)
-base -= usb_hole.rotate((90, 0, 0)).rotate((0, 0, 90)).translate((-BODY / 2 - 3, ESP_Y, USB_Z))
-# two floor bosses with M3 inserts for the cradle
+PCB_GAP = 0.3                                     # plates' USB edge to the inside face of the back wall
+PCB_X_TOP = x_wall_in + PCB_GAP                   # -86.7
+PCB_Y_MAX = -32.4                                 # plates' +y edge: 2 mm from the shelf-module housing (y -30.4)
+PCB_YC = PCB_Y_MAX - P.W / 2                      # board centre line
+PCB_Z = 15.0                                      # underside of the PCB (cover plate); header pins stick out 2.4 below it
+Z_MALE_OUT = PCB_Z + P.BASE_T + P.FEMALE_T        # top of the male plate
+Z_MOD = Z_MALE_OUT + P.HDR_PLASTIC                # underside of the LOLIN32
+USB_Z = Z_MOD + P.MOD_PCB_T + P.USB_H / 2
+
+
+def b2f(xb, yb):
+    """PCB coordinates (cover-side view, make_pcb.py) -> feeder floor plan."""
+    return (PCB_X_TOP + (P.H - yb), PCB_YC + P.W / 2 - xb)
+
+
+# the plates' corner cut must follow the base's inner corner (r BODY_R - BASE_WALL around (-66, -66))
+_cc = b2f(*P.CORNER_C)
+assert abs(_cc[0] - (-BODY / 2 + BODY_R)) < 0.15 and abs(_cc[1] - (-BODY / 2 + BODY_R)) < 0.15, _cc
+assert P.CORNER_R <= BODY_R - BASE_WALL - 0.5
+USB_Y = b2f(P.USB_X, P.H)[1]
+MOD_X_EDGE = PCB_X_TOP - P.MOD_OH                 # module's USB edge (-88.3)
+MOD_Y0, MOD_Y1 = sorted((b2f(P.cx - P.MOD_W / 2, 0)[1], b2f(P.cx + P.MOD_W / 2, 0)[1]))
+pcb_mounts = [b2f(x, y) for x, y in P.MOUNT]
+for (x, y) in pcb_mounts:                          # standoffs with M3 heat inserts
+    base += cyl(PCB_Z - FLOOR_T + 0.01, 4.0, z=FLOOR_T - 0.01, x=x, y=y)
+    base -= cyl(6.0, INSERT_M3 / 2, z=PCB_Z - 6.0 + 0.01, x=x, y=y)
+pcb_supports = [b2f(x, y) for x, y in P.SUPPORT]
+for (x, y) in pcb_supports:                        # 4th support under the board, no screw (presses on the cover plate)
+    base += cyl(PCB_Z - FLOOR_T + 0.01, P.SUPPORT_R, z=FLOOR_T - 0.01, x=x, y=y)
+# pocket in the back wall for the module edge (skin >= 0.95) and, 0.5 mm deeper, the USB-C receptacle; then a
+# plug-sized hole through what is left in front of the receptacle
+POCKET_X = MOD_X_EDGE - 0.2                       # -88.5: pocket bottom (skin = outer wall .. here)
+USB_RW, USB_RH = 8.94, 3.26                       # USB-C receptacle
+USB_HOLE_W, USB_HOLE_H = 9.4, 3.6                 # plug shell is 8.4 x 2.6: 0.5 mm margin per side for the photo estimates
+_pk = box(POCKET_X, x_wall_in + 6.0, MOD_Y0 - 0.4, MOD_Y1 + 0.4, Z_MOD - 0.3, Z_MOD + P.MOD_PCB_T + 0.3)
+_pk += box(MOD_X_EDGE - P.USB_OH - 0.2, x_wall_in + 6.0, USB_Y - USB_RW / 2 - 0.5, USB_Y + USB_RW / 2 + 0.5, Z_MOD + P.MOD_PCB_T - 0.1, Z_MOD + P.MOD_PCB_T + USB_RH + 0.4)
+base -= _pk
+usb_hole = CrossSection.square((USB_HOLE_W - USB_HOLE_H, 0.01), center=True).offset(USB_HOLE_H / 2, JoinType.Round).extrude(POCKET_X + BODY / 2 + 3.01)
+base -= usb_hole.rotate((90, 0, 0)).rotate((0, 0, 90)).translate((-BODY / 2 - 3, USB_Y, USB_Z))
+# thinnest skin left in front of the pocket (outer wall follows the corner radius BODY_R)
+def _outer_x(y):
+    c = -BODY / 2 + BODY_R
+    return -BODY / 2 if y >= c else c - math.sqrt(max(BODY_R ** 2 - (y - c) ** 2, 0))
+POCKET_SKIN = min(POCKET_X - _outer_x(y) for y in (MOD_Y0 - 0.4, MOD_Y1 + 0.4))
+assert POCKET_SKIN >= 0.95, POCKET_SKIN
+# kept for the obsolete ESP32-C3 cradle below (build 1)
+PCB_L, PCB_W, PCB_T, USB_OH, USB_H, ESP_Y, ESP_LEDGE_Z = 20.52, 18.0, 1.2, 1.0, 3.26, -40.0, 17.4
+x_usb = x_wall_in + 0.3
+x_pcb0 = x_usb + USB_OH
+x_pcb1 = x_pcb0 + PCB_L
 ESP_BOLT_X, ESP_BOLT_DY = x_wall_in + 9.0, 17.5
+
+# ---------------- 18650 holder: on the floor behind the shelf module, between two rails ----------------
+# Holder 77 x 21 mm assumed (single cell). Fixed by one M2 screw through the hole in the middle of the holder into
+# an M2 heat insert in the floor (floor 3 mm: the insert goes through it, pressed in from the top).
+BAT_X, BAT_Y0, BAT_Y1, BAT_W = -50.0, -23.0, 54.0, 21.6
 for s in (-1, 1):
-    base += cyl(5.0, 4.5, z=FLOOR_T - 0.01, x=ESP_BOLT_X, y=ESP_Y + s * ESP_BOLT_DY)
-    base -= cyl(6.0, INSERT_M3 / 2, z=FLOOR_T + 5.0 - 6.0, x=ESP_BOLT_X, y=ESP_Y + s * ESP_BOLT_DY)
+    xr = BAT_X + s * (BAT_W / 2 + 0.8)
+    base += box(xr - 0.8, xr + 0.8, -6.0, 44.0, FLOOR_T - 0.01, FLOOR_T + 6.0)
+INSERT_M2 = 3.2                                    # hole for an M2 heat insert (M2 x 3, OD ~3.5)
+BAT_SCREW = (BAT_X, (BAT_Y0 + BAT_Y1) / 2)         # middle of the holder
+base -= cyl(FLOOR_T + 2, INSERT_M2 / 2, z=-1, x=BAT_SCREW[0], y=BAT_SCREW[1])
+holder_18650 = box(BAT_X - 10.5, BAT_X + 10.5, BAT_Y0, BAT_Y1, FLOOR_T, FLOOR_T + 20.0)     # stand-in for checks
+
+# ---------------- floor slot for the scale wires (plinth -> base), in front of the PCB ----------------
+SCALE_SLOT = (12.0, -68.0, 14.0, 7.0)              # centre x, y, length (x), width: a 4-pin Dupont/JST plug passes
+_sx, _sy, _sl, _sw = SCALE_SLOT
+base -= Manifold.batch_hull([cyl(FLOOR_T + 2, _sw / 2, z=-1, x=_sx - (_sl - _sw) / 2, y=_sy),
+                             cyl(FLOOR_T + 2, _sw / 2, z=-1, x=_sx + (_sl - _sw) / 2, y=_sy)])
 # leg fixings: M4 bolt from inside into an M4 insert in the leg, key slot underneath
 leg_corners = [(s1 * LEG_POS, s2 * LEG_POS) for s1 in (-1, 1) for s2 in (-1, 1)]
 for (x, y) in leg_corners:
@@ -220,6 +280,16 @@ hopper_asm -= _rect(SPG_X0 + SPG_WALL, SPG_X1 - SPG_WALL, SPG_Y - SPG_WALL, Z_SP
 # crumbs can't reach the crack between the shelf's back edge and the housing
 TONGUE_Z0 = SM.SHELF_TOP + 1.0
 hopper_asm += _rect(SPG_X0, SPG_X0 + SPG_WALL, SPG_Y, TONGUE_Z0, Z_SPG0 + 0.01)
+# Build 2: two bosses under the funnel, over the shelf module's tabs (SM.HOP_TAB_*). M3 heat insert from below;
+# an M3 x 10 comes up through each tab, so the hopper and the dispenser are one unit and the lid can't lift it.
+HOP_BOSS_R, HOP_BOSS_GAP = 4.5, 0.2
+for s in (-1, 1):
+    bz = SM.MOD_TOP + HOP_BOSS_GAP
+    boss = cyl(45.0, HOP_BOSS_R, z=bz, x=SM.HOP_TAB_X, y=s * SM.HOP_TAB_Y)
+    boss -= cyl(6.0, INSERT_M3 / 2, z=bz - 0.01, x=SM.HOP_TAB_X, y=s * SM.HOP_TAB_Y)
+    hopper_asm += boss
+hopper_asm -= kibble
+hopper_asm -= _rect(SPG_X0 + SPG_WALL, SPG_X1 - SPG_WALL, SPG_Y - SPG_WALL, Z_SPG0 - 1, Z_FUN0 + 0.01)
 hopper = hopper_asm.translate((0, 0, -Z0))
 
 # =====================================================================
@@ -257,32 +327,16 @@ for i in range(N_RIBS):
     Y = px * math.sin(math.radians(rot)) + py * math.cos(math.radians(rot))
     ribs.append(rib.rotate((0, 0, ang + rot)).translate((X, Y, 0)))
     rib_place.append((X, Y, ang + rot))
-# ---- see-through sleeve as a KIT: bottom ring + top ring + 64 loose bars, glued together ----
-# No skin between the bars: you see the dark hopper core through them.
-SLV_BOT_BAND, SLV_TOP_BAND = 8.0, 12.0          # top ring hides under the lid skirt
-POCKET, POCKET_CLR, END_CLR = 5.0, 0.15, 0.2    # bar ends go 5 mm into each ring
-rib_outer = rsq(skin_out + 2 * (RIB_OFF + 1.8), skin_r + RIB_OFF + 1.8)     # outer face of the bars
-ring_in = rsq(SLV_IN, skin_r - SLV_SKIN)                                    # same fit on the hopper as before
-z_b0, z_b1 = SLV_Z0, SLV_Z0 + SLV_BOT_BAND
-z_t0, z_t1 = HOP_H - SLV_TOP_BAND, HOP_H
-# bottom ring: 1 mm thicker outside so its pockets are closed all round
-ring_bot = prism(rsq(skin_out + 2 * (RIB_OFF + 1.8) + 2.0, skin_r + RIB_OFF + 2.8), z_b0, z_b1) - prism(ring_in, z_b0 - 1, z_b1 + 1)
-# top ring: same outer size as the bars (it must fit inside the lid skirt); its pockets are open on the
-# outside face, so the bars clip in from the side; the lid skirt covers and holds them
-ring_top = prism(rib_outer, z_t0, z_t1) - prism(ring_in, z_t0 - 1, z_t1 + 1)
-pocket_cs = rib_cs.offset(POCKET_CLR, JoinType.Round)
-lead = rib_cs.offset(POCKET_CLR + 0.6, JoinType.Round)
-bar_len = (z_t0 - z_b1) + 2 * POCKET - 2 * END_CLR
-bar = prism(rib_cs, 0, bar_len)                                              # one bar, local, standing
-for (X, Y, a) in rib_place:
-    pk_b = prism(pocket_cs, z_b1 - POCKET, z_b1 + 0.01) + Manifold.batch_hull([prism(pocket_cs, z_b1 - 0.6, z_b1 - 0.59), prism(lead, z_b1 - 0.01, z_b1 + 0.01)])
-    ring_bot -= pk_b.rotate((0, 0, a)).translate((X, Y, 0))
-    # top pocket, extended outward so it is open on the outside face
-    pk_t = Manifold.batch_hull([prism(pocket_cs, z_t0 - 0.01, z_t0 + POCKET), prism(pocket_cs, z_t0 - 0.01, z_t0 + POCKET).translate((4.0, 0, 0))])
-    ring_top -= pk_t.rotate((0, 0, a)).translate((X, Y, 0))
-bars_asm = Manifold.batch_boolean([bar.translate((0, 0, z_b1 - POCKET + END_CLR)).rotate((0, 0, a)).translate((X, Y, 0))
-                                   for (X, Y, a) in rib_place], __import__('manifold3d').OpType.Add)
-sleeve = ring_bot + ring_top + bars_asm                                      # assembled (for checks / renders)
+# ---- build 2: sleeve in ONE piece (build 1's 2 rings + 64 glued bars were a pain to print and glue) ----
+# Closed skin (no holes); the 64 slats alternate: even ones full height (same outer face as build 1's bars,
+# so the lid skirt fits as before), odd ones RIB_STEP lower. Prints upright, no supports.
+RIB_STEP = 1.5
+rib_outer = rsq(skin_out + 2 * (RIB_OFF + 1.8), skin_r + RIB_OFF + 1.8)     # outer face of the tall slats
+ring_in = rsq(SLV_IN, skin_r - SLV_SKIN)                                    # same fit on the hopper as build 1
+slats = [rib.translate((0 if i % 2 == 0 else -RIB_STEP, 0, 0)).rotate((0, 0, a)).translate((X, Y, 0))
+         for i, (X, Y, a) in enumerate(rib_place)]
+sleeve = Manifold.batch_boolean([prism(rsq(skin_out, skin_r), SLV_Z0, HOP_H)] + slats, __import__('manifold3d').OpType.Add)
+sleeve -= prism(ring_in, SLV_Z0 - 1, HOP_H + 1)                             # the short slats reach past the skin: trim inside
 sleeve_asm = sleeve.translate((0, 0, Z0))
 
 # =====================================================================
@@ -500,7 +554,7 @@ for sgn in (1, -1):
 # =====================================================================
 # Export
 # =====================================================================
-OUT = "out_v2"
+OUT = "out_v3"          # build 2 (out_v2 = the STLs of build 1, ESP32-C3 version)
 
 
 def export(m, name, flip=False, rot=None):
@@ -530,26 +584,15 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     export(base, "01_base")
     export(SM.housing, "02_shelf_housing")                       # upright; supports only under the servo-side pads/posts
+    export(SM.roof, "02b_housing_roof", rot=(0, 180 - SM.RF_ANG, 0))  # top face on the bed, no supports
     export(SM.shelf, "03_shelf", rot=(180, 0, 0))               # shelf top on the bed
     export(SM.key_shaft, "04_key_shaft", rot=(90, 0, 0))
     export(SM.coupler, "05_servo_coupler", rot=(90, 0, 0))
     export(SM.bracket, "06_servo_bracket", rot=(-90, 0, 0))
     export(hopper, "07_hopper", flip=True)
-    export(ring_bot, "08a_sleeve_ring_bottom")                       # pockets up
-    export(ring_top, "08b_sleeve_ring_top", flip=True)               # upside down: pockets up
-    bar_flat = bar.rotate((0, 90, 0))                                 # lying on its 4.6 mm side
-    export(bar_flat, "08c_sleeve_bar_x1")
-    export(lay_out([bar_flat] * 16, 8.0) if False else Manifold.batch_boolean([bar_flat.translate((0, i * 7.0, 0)) for i in range(16)], __import__('manifold3d').OpType.Add), "08d_sleeve_bars_x16_plate")
+    export(sleeve, "08_sleeve")                                     # upright, bottom (chamfer end) on the bed
     export(lid, "09_lid", flip=True)
     export(gasket, "09b_lid_seal_TPU")
-    export(lay_out([leg] * 4, 45), "10_legs_x4")
-    export(flap, "11_flap", rot=(0, -90, 0))
-    export(bowl, "12_bowl")
-    if letters is not None:
-        export(letters, "13_name_letters")
-    export(cradle, "14_esp32c3_cradle")
-    export(clip, "15_esp32c3_clip", flip=True)
-    export(sbase, "16_scale_base")
-    export(splate, "17_scale_plate", flip=True)
-    export(lay_out([pegs] * 4, 8), "18_bowl_pegs_x4")
-    export(lay_out(shims, 30), "19_switch_shims_0.5-1-1.5-2mm")
+    if FLAP:
+        export(flap, "11_flap", rot=(0, -90, 0))
+    # legs, printed bowl, letters, ESP32-C3 cradle/clip, spring scale: obsolete (build 1 history), not exported

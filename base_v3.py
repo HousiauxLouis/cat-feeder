@@ -30,18 +30,26 @@ bay_out = CrossSection.circle(BAY_R, 256).translate((CX, 0))
 bay_in = CrossSection.circle(BAY_R + PL_WALL, 256).translate((CX, 0))
 shell = (outer - bay_out) - (inner - bay_in)
 plinth = prism(shell, -PL_H, 0)
+# Build 2: a BOTTOM PLATE closes the plinth. It sits inside the walls, flush with their bottom edge, and is held
+# by 4 round-head (pan/button) M3 x 8 into heat inserts in the bottom of the 4 posts. Under each post the plate
+# has a 5 mm pad with a pocket for the screw head (posts end on top of the pads), so no head sticks out underneath.
+BP_T, BP_CLR = 2.5, 0.4
+BP_PAD_H, BP_PAD_R = 5.0, 7.0            # pad thickness (plate included) and radius, under each post
+M3_HEAD_D, M3_HEAD_H = 6.6, 2.8          # pocket for a pan/button head (ISO 7380: 5.7 x 1.65, DIN 7985: 5.6 x 2.4)
 # 4 posts where the legs were: same M4 inserts, same M4 x 12 bolts from inside the base
 for (x, y) in F.leg_corners:
     sx, sy = (1 if x > 0 else -1), (1 if y > 0 else -1)
-    post = cyl(PL_H, 7.0, z=-PL_H, x=x, y=y)
-    rib = Manifold.batch_hull([cyl(PL_H, 2.0, z=-PL_H, x=x, y=y), cyl(PL_H, 2.0, z=-PL_H, x=x + sx * 20, y=y + sy * 20)])
+    ph = PL_H - BP_PAD_H
+    post = cyl(ph, 7.0, z=-ph, x=x, y=y)
+    rib = Manifold.batch_hull([cyl(ph, 2.0, z=-ph, x=x, y=y), cyl(ph, 2.0, z=-ph, x=x + sx * 20, y=y + sy * 20)])
     plinth += (post + rib) ^ prism(outer - bay_out, -PL_H, 0)
     plinth -= cyl(9.5, F.INSERT_M4 / 2, z=-9.0, x=x, y=y)
-# the shelf module's 4 nuts stick out 1.2 mm under the base floor: clear them
+    plinth -= cyl(6.5, F.INSERT_M3 / 2, z=-ph - 0.01, x=x, y=y)          # M3 insert for the bottom plate
+# the shelf module's 4 screw heads stick out 1.5 mm under the base floor: clear them
 for (mx, my) in F.SM.MOUNT:
     plinth -= cyl(3.0, 5.0, z=-2.5, x=mx, y=my)
-# arch at the bottom of the bay wall: the tray's tongue and the switch wire pass through
-ARCH_W, ARCH_H = 30.0, 10.0
+# arch at the bottom of the bay wall: the tray's tongue and the scale wires pass through
+ARCH_W, ARCH_H = 44.0, 10.0              # build 2: 44 wide (was 30) for the wider hook block with 2 lock screws
 plinth -= box(CX - BAY_R - PL_WALL - 2, CX - BAY_R + 4, -ARCH_W / 2, ARCH_W / 2, -PL_H - 1, -PL_H + ARCH_H)
 
 # ---------------------------------------------------------------- scale pan (local: origin = bowl centre, z = 0 floor, -x = feeder)
@@ -83,7 +91,11 @@ pan -= _m4_pair(CELL_X0 + HOLE_END, +1, 0.0, CELL_Z0, cb_from_top=False)
 # Overload stops: 4 x M3 x 16 screwed down through the plate (adjustable from the top, heads sunk in wells);
 # their tips stop 0.3-0.4 mm above 4 landing pads of the pan. Normal weights never reach them; if someone
 # leans on the plate, the screws land on the pads and take the load instead of the bar.
-STOPS = [(62.0, 0.0), (-62.0, 0.0), (0.0, 62.0), (0.0, -62.0)]
+# Build 2: these 4 points now hold the scale plate cover (18): an M2 heat insert at the bottom of each well, the
+# cover's pegs sit in the wells and an M2 round-head screw comes down through each peg. The +x one moved 62 -> 56 so
+# its head is under the bowl, inside the cover's bowl edge (now part of the cover) and reachable.
+STOPS = [(56.0, 0.0), (-62.0, 0.0), (0.0, 62.0), (0.0, -62.0)]
+M2_INS_L = 4.0                               # M2 heat insert length (3 or 4 mm both fit; OD ~3.5, hole F.INSERT_M2 3.2)
 STOP_PAD_TOP = PAN_FLOOR + 2.3
 STOP_BOSS = 8.0                              # threaded boss under the plate
 STOP_WELL = 5.4                              # depth of the head well in the plate top
@@ -105,23 +117,40 @@ for k, hy in enumerate(HX_HOLE_Y):
     pan -= Manifold.batch_hull([cyl(HX_Z, 1.25, z=0.6, x=HX_HOLE_X, y=hy - e), cyl(HX_Z, 1.25, z=0.6, x=HX_HOLE_X, y=hy + e + 0.001)])
 pan += box(HX_X0 + HX_L - 5.0, HX_X0 + HX_L - 2.0, HX_Y0 + 1.0, HX_Y0 + HX_W - 1.0, PAN_FLOOR - 0.01, HX_Z)   # rest for the other end
 
-# ---- lock to the feeder: tongue under the bay wall, hook block behind it, and ONE M3 x 16 screw from inside
-#      the pan through a raised tab, through the plinth wall, into the hook block -> the tray cannot be lifted
+# ---- lock to the feeder: tongue under the bay wall, hook block behind it, and TWO M3 x 16 screws (build 2; was one)
+#      from inside the pan through a raised tab, through the plinth wall, into the hook block -> the tray can neither
+#      be lifted nor turn about the screw
 wall_out = -BAY_R                     # bay wall outer face at y = 0 (local x)
 wall_in = wall_out - PL_WALL
 TONGUE_W = ARCH_W - 2.0
 LOCK_Z = 19.0                         # screw height above the floor (9 mm above the arch)
 TAB_TOP = 24.0
 pan += box(wall_in - 14.0, -PAN_R + 3.0, -TONGUE_W / 2, TONGUE_W / 2, 0, 2.5)
-HOOK_Y0, HOOK_Y1 = -TONGUE_W / 2, 6.0                      # leaves 8 mm beside it for the wire
+HOOK_Y0, HOOK_Y1 = -TONGUE_W / 2, 13.0                     # leaves 8 mm beside it for the wire
+LOCK_YS = (-8.0, 8.0)                                       # the two lock screws
+TAB_HW = 16.0
 pan += box(wall_in - 14.0, wall_in - 0.6, HOOK_Y0, HOOK_Y1, 0, TAB_TOP)
-pan += (cyl(TAB_TOP, PAN_R) - cyl(TAB_TOP + 2, PAN_R_IN, z=-1)) ^ box(-PAN_R - 1, -PAN_R + 12, -9, 9, 0, TAB_TOP)   # raised tab of the back wall
-pan -= cyl(8, 1.75).rotate((0, 90, 0)).translate((-PAN_R - 2, 0, LOCK_Z))                                          # clearance through the tab
-pan -= cyl(13.4, 1.25).rotate((0, 90, 0)).translate((wall_in - 14.0 + 0.6, 0, LOCK_Z))                              # pilot in the hook block
-plinth -= cyl(PL_WALL + 2, 1.8).rotate((0, 90, 0)).translate((CX + wall_in - 1, 0, -PL_H + LOCK_Z))                # hole in the plinth bay wall
+pan += (cyl(TAB_TOP, PAN_R) - cyl(TAB_TOP + 2, PAN_R_IN, z=-1)) ^ box(-PAN_R - 1, -PAN_R + 12, -TAB_HW, TAB_HW, 0, TAB_TOP)   # raised tab of the back wall
+for ly in LOCK_YS:
+    pan -= cyl(8, 1.75).rotate((0, 90, 0)).translate((-PAN_R - 2, ly, LOCK_Z))                                     # clearance through the tab
+    pan -= cyl(13.4, 1.25).rotate((0, 90, 0)).translate((wall_in - 14.0 + 0.6, ly, LOCK_Z))                         # pilot in the hook block
+    plinth -= cyl(PL_WALL + 2, 1.8).rotate((0, 90, 0)).translate((CX + wall_in - 1, ly, -PL_H + LOCK_Z))           # hole in the plinth bay wall
 # wire: hole through the pan wall, then over the tongue beside the hook
-WIRE_Y, WIRE_Z = 10.5, 6.0
+WIRE_Y, WIRE_Z = 15.0, 6.0
 pan -= Manifold.batch_hull([cyl(12, 2.2).rotate((0, 90, 0)).translate((-PAN_R - 2, WIRE_Y, WIRE_Z)), cyl(12, 2.2).rotate((0, 90, 0)).translate((-PAN_R - 2, WIRE_Y + 3.0, WIRE_Z))])   # 4 wires to the ESP32
+
+
+# ---------------- plinth bottom plate (build 2) ----------------
+# Fills the inside of the plinth walls (0.4 mm gap), flush with their bottom edge; notch at the front where the
+# tray's tongue and hook block come in under the arch. 4 round-head M3 x 8 into the posts, heads in pockets.
+_bp_cs = (rsq(F.BODY - 2 * PL_WALL, F.BODY_R - PL_WALL) - CrossSection.circle(BAY_R + PL_WALL, 256).translate((CX, 0))).offset(-BP_CLR, JoinType.Round)
+bottom_plate = prism(_bp_cs, -PL_H, -PL_H + BP_T)
+for (x, y) in F.leg_corners:
+    bottom_plate += cyl(BP_PAD_H, BP_PAD_R, z=-PL_H, x=x, y=y) ^ prism(_bp_cs, -PL_H, -PL_H + BP_PAD_H)
+bottom_plate -= box(CX + wall_in - 14.0 - 1.0, F.BODY, -TONGUE_W / 2 - 1.0, TONGUE_W / 2 + 1.0, -PL_H - 1, -PL_H + BP_T + 1)
+for (x, y) in F.leg_corners:
+    bottom_plate -= cyl(BP_PAD_H + 2, 1.7, z=-PL_H - 1, x=x, y=y)
+    bottom_plate -= cyl(M3_HEAD_H + 0.01, M3_HEAD_D / 2, z=-PL_H - 0.01, x=x, y=y)   # pocket for the round M3 head
 
 
 # The plate's top is flat so it prints face down with no bridge; the lip that centres the bowl is a separate
@@ -158,21 +187,22 @@ def scale_plate(zu):
     p -= _m4_pair(x1 - HOLE_END, -1, zu - BOSS_H, zu + F.PL_T, cb_from_top=True)
     for (x, y) in STOPS:                                   # overload stop screws
         p += cyl(STOP_BOSS + 0.01, 5.0, z=zu - STOP_BOSS, x=x, y=y)
-        p -= cyl(STOP_BOSS + F.PL_T + 2, 1.3, z=zu - STOP_BOSS - 1, x=x, y=y)      # M3 threads into the plastic
-        p -= cyl(STOP_WELL + 1, 3.1, z=zu + F.PL_T - STOP_WELL, x=x, y=y)          # well for the head
+        p -= cyl(STOP_BOSS + F.PL_T + 2, 1.3, z=zu - STOP_BOSS - 1, x=x, y=y)      # room for the M2 screw tip
+        p -= cyl(STOP_WELL + 1, 3.1, z=zu + F.PL_T - STOP_WELL, x=x, y=y)          # well for the cover's peg
+        p -= cyl(M2_INS_L + 0.5 + 0.01, F.INSERT_M2 / 2, z=zu + F.PL_T - STOP_WELL - M2_INS_L - 0.5, x=x, y=y)   # M2 insert
     # 4 stiffening ribs under the plate (clear of the bar and of the HX711)
     for a in (45, 135, 225, 315):
         r = box(14.0, PLATE_R - 4.0, -1.2, 1.2, zu - 3.0, zu + 0.01).rotate((0, 0, a))
         p += r
-    # notch at the back for the head of the lock screw
-    p -= box(-PLATE_R - 1, -PLATE_R + 5.5, -6.5, 6.5, zu - 1, zu + F.PL_T + 4)
+    # notch at the back for the heads of the two lock screws
+    p -= box(-PLATE_R - 1, -PLATE_R + 5.5, -12.5, 12.5, zu - 1, zu + F.PL_T + 4)
     return p
 
 
 # stand-ins for checks: the bar, the HX711 board, the M4 screws and the lock screw head
 cell = box(CELL_X0, CELL_X0 + CELL_L, -CELL_W / 2, CELL_W / 2, CELL_Z0, CELL_Z0 + CELL_H)
 hx711 = box(HX_X0, HX_X0 + HX_L, HX_Y0, HX_Y0 + HX_W, HX_Z, HX_Z + 4.0)
-lock_head = cyl(3.0, 2.9).rotate((0, 90, 0)).translate((-PAN_R_IN, 0, LOCK_Z))
+lock_head = cyl(3.0, 2.9).rotate((0, 90, 0)).translate((-PAN_R_IN, LOCK_YS[0], LOCK_Z)) + cyl(3.0, 2.9).rotate((0, 90, 0)).translate((-PAN_R_IN, LOCK_YS[1], LOCK_Z))
 
 plate = scale_plate(Z_FREE)
 bowl = (cyl(BOWL_H, BOWL_D / 2) - cyl(BOWL_H, BOWL_D / 2 - 2.5, z=2.5))          # stand-in for the bought bowl
@@ -187,13 +217,14 @@ def export(m, name, rot=None):
     b = m.bounding_box()
     mm = m.translate((-(b[0] + b[3]) / 2, -(b[1] + b[4]) / 2, -b[2])).to_mesh()
     t = trimesh.Trimesh(np.asarray(mm.vert_properties)[:, :3], np.asarray(mm.tri_verts), process=False)
-    t.export(f"out_v2/{name}.stl")
+    t.export(f"{F.OUT}/{name}.stl")
     print(f"{name:28s} watertight={t.is_watertight} size={np.round(t.extents, 1)}")
 
 
 if __name__ == "__main__":
+    os.makedirs(F.OUT, exist_ok=True)
     export(plinth, "10_plinth")
+    export(bottom_plate, "10b_plinth_bottom_plate")
     export(pan, "16_scale_pan")
     export(plate, "17_scale_plate", rot=(180, 0, 0))          # flat top on the bed
-    export(bowl_ring, "17b_bowl_ring")
-    export(bowl_ring_clip, "17c_bowl_ring_clip", rot=(180, 0, 0))   # flat top on the bed, skirt up
+    # 17b / 17c bowl rings: obsolete (replaced by plate_cover.py), not exported

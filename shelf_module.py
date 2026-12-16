@@ -148,16 +148,39 @@ for sz in (-SERVO_OFF - SERVO_SPACING / 2, -SERVO_OFF + SERVO_SPACING / 2):
 for (sx, sz) in STANDOFFS:
     bracket -= cylY(1.7, Y1, BR_OUT + 1, x=HX + sx, z=HZ + sz)
 
-# mounting ears on the base floor (M3), all outside the walls so a screwdriver reaches them from above
-MOUNT = [(BACK_X - 5.5, 18.0), (BACK_X - 5.5, -18.0), (76.0, Y1 + T + 5.0), (76.0, Y0 - T - 5.0)]
+# mounting ears on the base floor (M3). Build 2: the hopper is screwed to this module, so nothing can be reached
+# from above once the hopper is on. Each ear has a heat insert pressed in from BELOW and an M3 x 8 comes up
+# through the base floor into it (reached through the plinth with its bottom plate off).
+# The two front ears moved from x 76 to 70 so the screwdriver clears the plinth's bay wall.
+MOUNT = [(BACK_X - 5.5, 18.0), (BACK_X - 5.5, -18.0), (70.0, Y1 + T + 5.0), (70.0, Y0 - T - 5.0)]
+EAR_H = 6.0                      # was 4: room for the insert
+INSERT_M3, INSERT_DEPTH = 4.0, 5.0
 for (mx, my) in MOUNT:
     if mx < 0:
-        ear = box(BACK_X - 11.0, BACK_X + 0.01, my - 6, my + 6, FLOOR_Z, FLOOR_Z + 4)
+        ear = box(BACK_X - 11.0, BACK_X + 0.01, my - 6, my + 6, FLOOR_Z, FLOOR_Z + EAR_H)
     else:
         ya, yb = (Y1 + T - 0.01, my + 5.0) if my > 0 else (my - 5.0, Y0 - T + 0.01)
-        ear = box(mx - 6, mx + 6, ya, yb, FLOOR_Z, FLOOR_Z + 4)
+        ear = box(mx - 6, mx + 6, ya, yb, FLOOR_Z, FLOOR_Z + EAR_H)
     housing += ear
     housing -= Manifold.cylinder(10, 1.7, 1.7, 32).translate((mx, my, FLOOR_Z - 1))
+    housing -= Manifold.cylinder(INSERT_DEPTH + 0.01, INSERT_M3 / 2, INSERT_M3 / 2, 32).translate((mx, my, FLOOR_Z - 0.01))
+
+# Two tabs at the top of the duct side walls hold the HOPPER down (pulling the lid can no longer lift it):
+# an M3 x 10 goes up from under each tab into a heat insert in a boss under the hopper funnel.
+# Two 2 mm gussets per tab (45 deg) so it prints upright without support; the screw head sits between them.
+HOP_TAB_X, HOP_TAB_Y = 21.0, Y1 + T + 7.6       # screw axis at x 21, y +-38 (clear of the spring hook post)
+HOP_TAB_T, HOP_TAB_HW = 6.0, 6.0                 # tab thickness, half width along x
+HOP_TAB_OUT = HOP_TAB_Y + 4.5                    # outer edge of the tab
+HOP_TAB_Z0 = MOD_TOP - HOP_TAB_T
+for s in (-1, 1):
+    ya, yb = sorted((s * (Y1 + T - 0.01), s * HOP_TAB_OUT))
+    housing += box(HOP_TAB_X - HOP_TAB_HW, HOP_TAB_X + HOP_TAB_HW, ya, yb, HOP_TAB_Z0, MOD_TOP)
+    d = HOP_TAB_OUT - (Y1 + T)
+    for gx in (HOP_TAB_X - HOP_TAB_HW, HOP_TAB_X + HOP_TAB_HW - 2.0):
+        yw0, yw1 = sorted((s * (Y1 + T - 0.01), s * (Y1 + T + 0.01)))
+        housing += Manifold.batch_hull([box(gx, gx + 2.0, yw0, yw1, HOP_TAB_Z0 - d, HOP_TAB_Z0 + 0.01),
+                                        box(gx, gx + 2.0, ya, yb, HOP_TAB_Z0 - 0.01, HOP_TAB_Z0 + 0.01)])
+    housing -= Manifold.cylinder(HOP_TAB_T + 2, 1.7, 1.7, 32).translate((HOP_TAB_X, s * HOP_TAB_Y, HOP_TAB_Z0 - 1))
 housing += box(-16.4, DUCT_BACK_IN, Y0, Y1, FLOOR_Z, HZ - HUB_R - 6)   # back post down to the floor, 6 mm under the hinge tube
 
 # =====================================================================
@@ -218,6 +241,60 @@ HOOK = (HX + 32.0, HZ - LEVER_L + 4.0)              # band anchor
 for (px, pz, r) in ((STOP[0], STOP[1], POST_R), (HOOK[0], HOOK[1], POST_R)):
     housing += cylY(r, Y1 + T - 0.01, POST_END, x=px, z=pz)
 housing += cylY(4.0, POST_END - 1.0, POST_END + 0.5, x=HOOK[0], z=HOOK[1])  # cap so the band can't slip off
+
+# =====================================================================
+# Build 2: housing ROOF (separate part 02b). The side walls are open on top in front of the lip, so a kibble
+# kicked up by the shake could jump over them into the base. The roof lies on the side-wall top edges from the
+# spigot's front face to the base front wall. Separate part: the shelf still goes in from the top, and the roof
+# prints flat with no supports. 2 x M3 x 8 down into inserts in 2 pads on the housing side walls.
+# =====================================================================
+RF_T, RF_CLR = 2.4, 0.4
+RF_X0 = DUCT_FRONT_IN + RF_CLR                     # 0.4 in front of the spigot's front face (spigot ends at 23.6)
+RF_X1 = 82.8                                       # 0.4 behind the hopper's lip (it hangs into the base down to z 79)
+RF_XC, RF_ZC = OUT[0] - RF_CLR, 79.0 - RF_CLR      # cheeks go on under the lip to the base front wall
+_P0, _P1, _P2 = (DUCT_FRONT_IN + T, LIP_Z + 2), (SHELF_FRONT + 2, 86.0), (OUT[0], 62.0)   # side-wall top edge
+def roof_z(x):                                     # roof underside = plane through the gentle part of the top edge
+    return _P0[1] + (x - _P0[0]) * (_P1[1] - _P0[1]) / (_P1[0] - _P0[0])
+def _wall_top(x):
+    return _P1[1] + (x - _P1[0]) * (_P2[1] - _P1[1]) / (_P2[0] - _P1[0])
+RF_ANG = math.degrees(math.atan2(_P0[1] - _P1[1], _P1[0] - _P0[0]))      # 7.5 deg, front down
+def _slab(x0, x1, y0, y1, dz0=0.0, dz1=RF_T):
+    return prism_xz([(x0, roof_z(x0) + dz0), (x1, roof_z(x1) + dz0), (x1, roof_z(x1) + dz1), (x0, roof_z(x0) + dz1)], y0, y1)
+RF_EAR_X, RF_EAR_HW = 50.0, 5.5                   # screw at x 50, y +-34.4
+RF_SCREW_Y = Y1 + T + 4.0
+RF_EAR_OUT = RF_SCREW_Y + 4.0
+def _on_axis(m, y):                                # hole along the roof's normal (tilted RF_ANG toward the front),
+    return m.rotate((0, RF_ANG, 0)).translate((RF_EAR_X, y, roof_z(RF_EAR_X)))   # so insert and screw sit square to the faces
+def _rod(r, a, b):                                 # cylinder from a to b (mm) along the normal, 0 = roof underside
+    return Manifold.cylinder(b - a, r, r, 32).translate((0, 0, a))
+roof = _slab(_P0[0] + 0.2, RF_X1, Y0 - T, Y1 + T)                                  # over the side walls
+roof += _slab(RF_X0, _P0[0] + 0.21, Y0 + 0.2, Y1 - 0.2)                            # tongue between the duct-wall stubs
+for (ya, yb) in ((Y1, Y1 + T), (Y0 - T, Y0)):                                      # cheeks over the steep front edge
+    roof += prism_xz([(_P1[0], _P1[1]), (RF_XC, _wall_top(RF_XC)), (RF_XC, RF_ZC), (RF_X1, RF_ZC),
+                      (RF_X1, roof_z(RF_X1) + 0.01), (_P1[0], _P1[1] + 0.01)], ya, yb)
+# nose: closes the slot between the roof's front edge and the base front wall, under the hopper's lip
+# (vertical face, then 55 deg down to the wall = 47.5 deg to the roof plane: prints without support upside down)
+RF_NZ = RF_ZC                                      # 0.4 under the lip
+_NK = math.tan(math.radians(55))
+roof += prism_xz([(RF_X1 - 3.0, roof_z(RF_X1 - 3.0)), (RF_X1 - 3.0, roof_z(RF_X1 - 3.0) + RF_T), (RF_X1, roof_z(RF_X1) + RF_T),
+                  (RF_X1, RF_NZ), (RF_XC, RF_NZ - _NK * (RF_XC - RF_X1)), (RF_XC, RF_NZ - _NK * (RF_XC - RF_X1) - 3.0),
+                  (RF_X1 - 3.0, RF_NZ - 3.0)], Y0 - T, Y1 + T)
+pad = None
+for sy in (-1, 1):
+    ya, yb = sorted((sy * (Y1 + T - 0.01), sy * RF_EAR_OUT))
+    roof += _slab(RF_EAR_X - RF_EAR_HW, RF_EAR_X + RF_EAR_HW, ya, yb)
+    roof -= _on_axis(_rod(1.7, -3, 10), sy * RF_SCREW_Y)
+    # pad on the housing under the ear: top = roof plane - 0.2, 6 thick, 45 deg gusset down to the wall
+    d = RF_EAR_OUT - (Y1 + T)
+    pz = roof_z(RF_EAR_X) - 0.2
+    yw0, yw1 = sorted((sy * (Y1 + T - 0.01), sy * (Y1 + T + 0.01)))
+    p = _slab(RF_EAR_X - RF_EAR_HW, RF_EAR_X + RF_EAR_HW, ya, yb, -6.2, -0.2)
+    p += Manifold.batch_hull([box(RF_EAR_X - RF_EAR_HW, RF_EAR_X + RF_EAR_HW, yw0, yw1, pz - 6 - d - 1.0, pz - 6 + 0.01),
+                              box(RF_EAR_X - RF_EAR_HW, RF_EAR_X + RF_EAR_HW, ya, yb, pz - 6.5, pz - 6.0 + 0.01)])
+    p -= _on_axis(_rod(INSERT_M3 / 2, -0.2 - INSERT_DEPTH - 0.5, 1.0), sy * RF_SCREW_Y)   # insert, square to the pad top
+    p -= _on_axis(_rod(1.7, -20, 0), sy * RF_SCREW_Y)                                     # room for the screw tip
+    housing += p
+    pad = p if pad is None else pad + p
 
 # =====================================================================
 # Test hopper: plugs into the duct top

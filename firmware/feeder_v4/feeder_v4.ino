@@ -1,0 +1,520 @@
+/*
+  Cat feeder v4 (build 2) - tilting shelf dispenser + LOAD CELL scale, battery powered
+  WEMOS LOLIN32 Lite + one 18650 + MG90S servo + HX711 + 22 mm button with red LED + piezo buzzer
+  -----------------------------------------------------------------------------------------------
+  Same feeding logic as feeder_v3 (build 1). New in v4:
+    - LOLIN32 Lite pins (DIY PCB pcb/feeder_pcb_*), single side button (the Lite has no BOOT button)
+    - long press (tare) -> the buzzer beeps when the zero is saved (3 low beeps if the HX711 does not answer)
+    - battery voltage read through R2/R3 (100k/100k) on GPIO36; below LOW_BAT_MV the button's red LED
+      flashes once a second until the battery is charged again (plug USB into the back of the feeder)
+    - light sleep between scale readings when idle, to make the 18650 last longer
+      (it stays awake for 5 min after power-up and after any Serial command, so the Serial Monitor works)
+
+  At rest the shelf is level: kibble forms a small heap under the lip and stops by itself.
+  A spring holds the shelf level whenever the servo is off (fail-safe).
+
+  AUTOMATIC: kibble below MIN_GRAMS for BOWL_EMPTY_MS -> a meal starts: one burst, wait REFILL_WAIT_MS, weigh,
+  again until TARGET_GRAMS is reached (max MAX_BURSTS_PER_MEAL). Nothing is dispensed when the bowl is missing,
+  the cat is on the plate, the scale is not calibrated or the HX711 does not answer.
+  Safety cap: at most MAX_BURSTS_PER_HOUR automatic bursts in any 60 min.
+  SIDE BUTTON:
+    short press  -> fill the bowl up to TARGET_GRAMS now (red LED: 1 flash = already full, 2 flashes = no bowl)
+    long press   -> TARE with the EMPTY bowl on the plate: beep when saved
+
+  ONE-TIME CALIBRATION (Serial Monitor, 115200 baud, line ending = Newline). Saved in flash.
+    1. empty bowl on the plate -> z      2. known weight in the bowl -> k 200      3. w to read the weight
+
+  Wiring (DIY PCB, see pcb/feeder_pcb_connected.png)
+    servo S -> GPIO 27, servo + -> battery +, servo - -> GND (C1 1000 uF across + and - on the PCB)
+    button switch: GPIO 4 and GND          button red LED: GPIO 13 -> R1 68 ohm -> LED+, LED- -> GND
+    piezo buzzer BZ1: GPIO 25 and GND      battery: R2 100k from battery + to GPIO 36, R3 100k to GND
+    HX711: VCC -> 3V3, GND, DT -> GPIO 18, SCK -> GPIO 17
+    Load cell -> HX711: red E+, black E-, white A-, green A+ (weight goes DOWN when you add kibble: swap white/green)
+
+  Serial commands
+    angle 0..180 -> go there and hold      r / t / c -> rest / tilted / one burst
+    a -> automatic mode on/off   w -> weight   z -> zero   k <grams> -> calibrate   b -> battery   p -> beep
+
+  Board: "WEMOS LOLIN32 Lite" (esp32:esp32:lolin32-lite). Works with the ESP32 Arduino core 2.x and 3.x+.
+*/
+#include <Preferences.h>
+#include "esp_sleep.h"
+#include "driver/gpio.h"
+
+
+// ---------------- settings ----------------
+const int SERVO_PIN       = 27;   // servo signal
+const int SIDE_BUTTON_PIN = 4;    // 22 mm side button, between GPIO 4 and GND (LOW when pressed)
+const int BTN_LED_PIN     = 13;   // red LED in the button (HIGH = on), through R1
+const int BUZZER_PIN      = 25;   // passive piezo BZ1
+const int VBAT_PIN        = 36;   // VP: battery voltage through the 100k/100k divider
+const int LED_PIN         = 22;   // on-board blue LED of the LOLIN32 Lite (LOW = on)
+
+int REST_ANGLE = 96;          // shelf level, lever resting on its stop (mount the horn at 90 deg)
+int TILT_DIR   = -1;          // +1 or -1: which way tips the shelf FORWARD (front edge down)
+int TILT_DEG   = 20;          // how far to tip for dispensing
+int SHAKE_DEG  = 20;          // extra forward tip at the peak of each shake: peak = TILT_DEG + SHAKE_DEG
+const int MAX_TILT = 40;      // never tip further than this
+
+const int SERVO_MIN_US = 400;   // pulse for 0 deg
+const int SERVO_MAX_US = 2400;  // pulse for 180 deg
+
+const int STEP_DEG      = 1;    // small steps
+const int STEP_MS       = 12;   // ms per step when tilting / returning
+const int SHAKE_STEP_MS = 6;    // faster steps while shaking
+const int SHAKES        = 8;    // shakes per burst (more shakes = bigger portion)
+const int HOLD_MS       = 300;  // pause tilted before shaking
+const int SETTLE_MS     = 400;  // pause after returning level
+const int PORTIONS      = 1;    // bursts per automatic trigger
+const unsigned long LONG_PRESS_MS = 2000; // hold the button this long to tare instead of dispensing
+
+const int HX_DT_PIN    = 18;    // HX711 DT  (data)
+const int HX_SCK_PIN   = 17;    // HX711 SCK (clock)
+const float MIN_GRAMS    = 40;    // start a meal when less kibble than this is left in the bowl
+const float TARGET_GRAMS = 70;    // dispense until the bowl holds this much
+const float BOWL_GONE_GRAMS = -40.0;   // reading below this = the bowl is not on the plate: never dispense
+const float TOO_HEAVY_GRAMS = 600.0;   // reading above this = the cat (or a hand) is on the plate: wait
+const unsigned long BOWL_EMPTY_MS  = 8000;    // the bowl must stay "empty" this long before a meal starts
+const unsigned long REFILL_WAIT_MS = 5000;    // after a burst: let kibble land, then weigh again
+const int MAX_BURSTS_PER_MEAL = 8;            // give up after this many bursts without reaching the target (hopper empty?)
+const int MAX_BURSTS_PER_HOUR = 16;           // safety cap for automatic bursts
+bool autoMode = true;
+
+// battery
+const float VBAT_DIVIDER = 2.0;         // R2 = R3 = 100k
+float VBAT_CAL = 1.00;                  // fine correction: multimeter reading / 'b' reading
+const int LOW_BAT_MV = 3450;            // below this (at rest) the red LED starts flashing
+const int OK_BAT_MV  = 3600;            // ... and stops again above this (after charging)
+const unsigned long VBAT_EVERY_MS = 20000;
+const unsigned long LOW_FLASH_EVERY_MS = 1000, LOW_FLASH_ON_MS = 120;
+
+// power saving
+const bool LIGHT_SLEEP = true;          // false = always awake (draws ~10x more)
+const unsigned long SLEEP_MS = 100;     // one HX711 sample per wake-up (it converts at 10 per second)
+const unsigned long AWAKE_AFTER_SERIAL_MS = 300000;   // stay awake 5 min after power-up / any Serial input
+
+// buzzer
+const int BEEP_HZ = 2700;               // most 12 mm piezos are loudest around 2.7-4 kHz
+// ------------------------------------------
+
+const int PWM_FREQ = 50;        // servo: 50 Hz = 20 ms period
+const int PWM_BITS = 14;        // 0..16383
+const int PWM_CH   = 0;         // servo LEDC channel (timer 0)
+const int BUZ_CH   = 2;         // buzzer LEDC channel (timer 1: its frequency changes without touching the servo)
+
+int currentAngle = -1;
+
+// LEDC API changed between ESP32 Arduino core 2.x and 3.x
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  #define PWM_ATTACH()   ledcAttachChannel(SERVO_PIN, PWM_FREQ, PWM_BITS, PWM_CH)
+  #define PWM_WRITE(d)   ledcWrite(SERVO_PIN, (d))
+  #define BUZ_ATTACH()   ledcAttachChannel(BUZZER_PIN, BEEP_HZ, 8, BUZ_CH)
+  #define BUZ_TONE(f)    ledcWriteTone(BUZZER_PIN, (f))
+#else
+  #define PWM_ATTACH()   do { ledcSetup(PWM_CH, PWM_FREQ, PWM_BITS); ledcAttachPin(SERVO_PIN, PWM_CH); } while (0)
+  #define PWM_WRITE(d)   ledcWrite(PWM_CH, (d))
+  #define BUZ_ATTACH()   do { ledcSetup(BUZ_CH, BEEP_HZ, 8); ledcAttachPin(BUZZER_PIN, BUZ_CH); } while (0)
+  #define BUZ_TONE(f)    ledcWriteTone(BUZ_CH, (f))
+#endif
+
+void servoWrite(int angle) {
+  angle = constrain(angle, 0, 180);
+  int us = map(angle, 0, 180, SERVO_MIN_US, SERVO_MAX_US);
+  uint32_t duty = (uint32_t)us * ((1UL << PWM_BITS) - 1) / 20000UL;
+  PWM_WRITE(duty);
+  currentAngle = angle;
+}
+
+void servoOff() {              // no more pulses: servo stops buzzing and draws almost nothing
+  PWM_WRITE(0);
+}
+
+// ---------------- buzzer + button LED ----------------
+void beep(int ms, int hz = BEEP_HZ) {
+  BUZ_TONE(hz);
+  delay(ms);
+  BUZ_TONE(0);
+}
+
+void beeps(int n, int ms, int hz) {
+  for (int k = 0; k < n; k++) { beep(ms, hz); delay(90); }
+}
+
+bool lowBattery = false;
+
+void btnLed(bool on) {
+  digitalWrite(BTN_LED_PIN, on ? HIGH : LOW);
+}
+
+void blinkLed(int n) {         // feedback flashes on the button's red LED
+  for (int k = 0; k < n; k++) {
+    btnLed(true);  delay(150);
+    btnLed(false); delay(150);
+  }
+}
+
+// ---------------- battery ----------------
+int vbatMv = 0;
+unsigned long vbatLast = 0;
+
+int readVbatMv() {
+  uint32_t s = 0;
+  for (int i = 0; i < 16; i++) s += analogReadMilliVolts(VBAT_PIN);
+  return (int)(s / 16 * VBAT_DIVIDER * VBAT_CAL);
+}
+
+void batteryPoll(bool force = false) {
+  if (!force && millis() - vbatLast < VBAT_EVERY_MS && vbatLast != 0) return;
+  vbatLast = millis();
+  vbatMv = readVbatMv();
+  if (!lowBattery && vbatMv < LOW_BAT_MV) { lowBattery = true; Serial.printf("Battery LOW: %d mV - charge it (USB at the back).\n", vbatMv); }
+  if (lowBattery && vbatMv > OK_BAT_MV) { lowBattery = false; btnLed(false); Serial.printf("Battery OK again: %d mV\n", vbatMv); }
+}
+
+void lowBatteryFlash() {       // non-blocking: a short red flash once a second while the battery is low
+  if (!lowBattery) return;
+  unsigned long ph = millis() % LOW_FLASH_EVERY_MS;
+  btnLed(ph < LOW_FLASH_ON_MS);
+}
+
+// ---------------- HX711 load cell (no library needed) ----------------
+Preferences prefs;
+long  scaleOffset = 0;          // raw reading with the EMPTY bowl on the plate
+float scaleFactor = 0;          // raw counts per gram (0 = not calibrated)
+const int SC_N = 9;             // median of the last 9 samples (about 1 s at 10 samples/s)
+long  scBuf[SC_N];
+int   scCount = 0, scPos = 0;
+unsigned long scLast = 0;
+
+bool hxReady() {
+  return digitalRead(HX_DT_PIN) == LOW;
+}
+
+long hxRead() {                 // one 24-bit sample, channel A, gain 128
+  long v = 0;
+  noInterrupts();
+  for (int i = 0; i < 24; i++) {
+    digitalWrite(HX_SCK_PIN, HIGH); delayMicroseconds(1);
+    v = (v << 1) | digitalRead(HX_DT_PIN);
+    digitalWrite(HX_SCK_PIN, LOW);  delayMicroseconds(1);
+  }
+  digitalWrite(HX_SCK_PIN, HIGH); delayMicroseconds(1);   // 25th pulse: next sample = channel A, gain 128
+  digitalWrite(HX_SCK_PIN, LOW);
+  interrupts();
+  if (v & 0x800000) v |= ~0xFFFFFFL;                      // sign-extend 24 -> 32 bits
+  return v;
+}
+
+void scaleFlush() {
+  scCount = 0;
+  scPos = 0;
+}
+
+void scalePoll() {
+  if (!hxReady()) return;
+  scBuf[scPos] = hxRead();
+  scPos = (scPos + 1) % SC_N;
+  if (scCount < SC_N) scCount++;
+  scLast = millis();
+}
+
+bool scaleRaw(long &raw) {      // median of the buffer; false until it is full and fresh
+  if (scCount < SC_N || millis() - scLast > 1000) return false;
+  long t[SC_N];
+  for (int i = 0; i < SC_N; i++) t[i] = scBuf[i];
+  for (int i = 1; i < SC_N; i++) { long k = t[i]; int j = i - 1; while (j >= 0 && t[j] > k) { t[j + 1] = t[j]; j--; } t[j + 1] = k; }
+  raw = t[SC_N / 2];
+  return true;
+}
+
+bool scaleGrams(float &g) {
+  long raw;
+  if (scaleFactor == 0 || !scaleRaw(raw)) return false;
+  g = (raw - scaleOffset) / scaleFactor;
+  return true;
+}
+
+bool scaleFreshRaw(long &raw) { // blocking: fill the buffer with new samples (about 1 s)
+  scaleFlush();
+  unsigned long t0 = millis();
+  while (scCount < SC_N && millis() - t0 < 3000) { scalePoll(); delay(2); }
+  return scaleRaw(raw);
+}
+
+void scaleBegin() {
+  pinMode(HX_DT_PIN, INPUT);
+  pinMode(HX_SCK_PIN, OUTPUT);
+  digitalWrite(HX_SCK_PIN, LOW);
+  prefs.begin("feeder", false);
+  scaleOffset = prefs.getLong("offset", 0);
+  scaleFactor = prefs.getFloat("factor", 0);
+}
+
+void scaleReport() {
+  long raw;
+  if (!scaleFreshRaw(raw)) { Serial.println("HX711 does not answer: check VCC, GND, DT (GPIO 18), SCK (GPIO 17)."); return; }
+  if (scaleFactor == 0) Serial.printf("raw %ld (not calibrated: send z with the empty bowl, then k <grams>)\n", raw);
+  else Serial.printf("%.1f g   (raw %ld)\n", (raw - scaleOffset) / scaleFactor, raw);
+}
+
+bool scaleZero() {
+  long raw;
+  if (!scaleFreshRaw(raw)) { Serial.println("HX711 does not answer."); return false; }
+  scaleOffset = raw; prefs.putLong("offset", scaleOffset);
+  Serial.printf("Zero set with the empty bowl (raw %ld).\n", raw);
+  return true;
+}
+
+void scaleCalibrate(float grams) {
+  long raw;
+  if (grams < 20) { Serial.println("Use a known weight of at least 20 g, e.g.  k 200"); return; }
+  if (!scaleFreshRaw(raw)) { Serial.println("HX711 does not answer."); return; }
+  float f = (raw - scaleOffset) / grams;
+  if (fabs(f) < 1.0) { Serial.println("No change seen: is the weight in the bowl? Did you send z first with the bowl empty?"); return; }
+  scaleFactor = f; prefs.putFloat("factor", scaleFactor);
+  Serial.printf("Calibrated: %.2f counts per gram%s.\n", scaleFactor, scaleFactor < 0 ? " (negative: fine, or swap the white and green wires)" : "");
+}
+
+// ---------------- servo moves ----------------
+void moveSmoothMs(int target, int stepMs) {
+  target = constrain(target, 0, 180);
+  if (currentAngle < 0) { servoWrite(target); delay(600); return; }   // first move after power-up: position unknown
+  int dir = (target > currentAngle) ? 1 : -1;
+  while (currentAngle != target) {
+    int next = currentAngle + dir * STEP_DEG;
+    if ((dir > 0 && next > target) || (dir < 0 && next < target)) next = target;
+    servoWrite(next);
+    delay(stepMs);
+  }
+}
+
+void moveSmooth(int target) { moveSmoothMs(target, STEP_MS); }
+
+int tiltAngle()  { return constrain(REST_ANGLE + TILT_DIR * min(TILT_DEG, MAX_TILT), 0, 180); }
+int shakeAngle() { return constrain(REST_ANGLE + TILT_DIR * min(TILT_DEG + SHAKE_DEG, MAX_TILT), 0, 180); }
+
+void burstOnce() {
+  int tilt = tiltAngle();
+  int shakeTo = shakeAngle();                          // peak of the shake: TILT_DEG + SHAKE_DEG (capped at MAX_TILT)
+  moveSmoothMs(tilt, STEP_MS);                         // tip forward: the heap passes its natural slope
+  delay(HOLD_MS);
+  for (int i = 0; i < SHAKES; i++) {                   // shake: kibble walks off the front edge
+    moveSmoothMs(shakeTo, SHAKE_STEP_MS);
+    moveSmoothMs(tilt, SHAKE_STEP_MS);
+  }
+  moveSmoothMs(REST_ANGLE, STEP_MS);                   // level again: the flow stops by itself
+  delay(SETTLE_MS);
+}
+
+void dispenseOnce() {
+  digitalWrite(LED_PIN, LOW);                          // on-board LED on while dispensing
+  btnLed(true);                                        // and the button LED
+  Serial.println("Dispensing...");
+  for (int n = 0; n < PORTIONS; n++) burstOnce();
+  servoOff();
+  digitalWrite(LED_PIN, HIGH);
+  btnLed(false);
+  Serial.println("Done.");
+}
+
+// ---------------- Serial ----------------
+unsigned long lastSerial = 0;    // 0 = power-up counts as Serial activity
+
+void handleSerial() {
+  static String line;
+  while (Serial.available()) {
+    lastSerial = millis();
+    char c = Serial.read();
+    if (c == '\n' || c == '\r') {
+      line.trim();
+      if (line.length()) {
+        if (line == "r") { moveSmooth(REST_ANGLE); Serial.println("At REST (level)"); }
+        else if (line == "t") { moveSmooth(tiltAngle()); Serial.println("Tilted"); }
+        else if (line == "c") { dispenseOnce(); }
+        else if (line == "a") { autoMode = !autoMode; Serial.printf("Automatic mode %s\n", autoMode ? "ON" : "OFF"); }
+        else if (line == "w") { scaleReport(); }
+        else if (line == "z") { if (scaleZero()) beep(150); }
+        else if (line == "b") { batteryPoll(true); Serial.printf("Battery %d mV (%s)\n", vbatMv, lowBattery ? "LOW" : "ok"); }
+        else if (line == "p") { beep(150); }
+        else if (line.startsWith("k")) { scaleCalibrate(line.substring(1).toFloat()); }
+        else {
+          int a = line.toInt();
+          moveSmooth(a);
+          Serial.printf("At %d deg (servo stays powered)\n", currentAngle);
+        }
+      }
+      line = "";
+    } else {
+      line += c;
+    }
+  }
+}
+
+// ---------------- button ----------------
+bool btnStable = HIGH, btnLastRead = HIGH;
+unsigned long btnLastChange = 0;
+
+bool pressed() {               // debounced: true once per press (on the press itself)
+  bool r = digitalRead(SIDE_BUTTON_PIN);
+  if (r != btnLastRead) { btnLastRead = r; btnLastChange = millis(); }
+  if (millis() - btnLastChange > 40 && r != btnStable) {
+    btnStable = r;
+    return (r == LOW);
+  }
+  return false;
+}
+
+void waitRelease() {           // ignore a held button, and re-arm the debounce
+  while (digitalRead(SIDE_BUTTON_PIN) == LOW) delay(10);
+  btnStable = HIGH;
+  btnLastRead = HIGH;
+  btnLastChange = millis();
+}
+
+// ---- automatic feeding from the load cell ----
+unsigned long burstTimes[MAX_BURSTS_PER_HOUR];   // times of the last automatic bursts (ring buffer)
+int burstCount = 0;
+unsigned long emptySince = 0;                     // 0 = bowl not empty
+unsigned long waitUntil = 0;
+bool mealRunning = false;
+bool manualMeal = false;                          // meal started with the button: not limited by the hourly cap
+int mealBursts = 0;
+
+bool capReached() {                               // MAX_BURSTS_PER_HOUR bursts already in the last 60 min?
+  if (burstCount < MAX_BURSTS_PER_HOUR) return false;
+  unsigned long oldest = burstTimes[burstCount % MAX_BURSTS_PER_HOUR];
+  return millis() - oldest < 3600000UL;
+}
+
+void autoBurst() {
+  dispenseOnce();
+  burstTimes[burstCount % MAX_BURSTS_PER_HOUR] = millis();
+  burstCount++;
+  mealBursts++;
+  scaleFlush();                                   // readings taken while the servo moved are not valid
+  waitUntil = millis() + REFILL_WAIT_MS;
+  vbatLast = millis();                            // don't read the battery right after the servo pulled on it
+}
+
+void autoFeed() {
+  scalePoll();                                    // takes one HX711 sample when one is ready (never blocks)
+  if (scaleFactor == 0) return;
+  if (!autoMode && !mealRunning) return;           // a meal started with the button still finishes
+  unsigned long now = millis();
+  if ((long)(now - waitUntil) < 0) return;        // still waiting after the last burst
+  float g;
+  if (!scaleGrams(g)) return;                     // not enough fresh samples yet (or HX711 silent)
+  if (g < BOWL_GONE_GRAMS || g > TOO_HEAVY_GRAMS) { emptySince = 0; return; }   // no bowl, or the cat is on it
+
+  if (mealRunning) {
+    if (g >= TARGET_GRAMS) { Serial.printf("Meal done: %.0f g in the bowl after %d bursts.\n", g, mealBursts); mealRunning = false; manualMeal = false; return; }
+    if (mealBursts >= MAX_BURSTS_PER_MEAL) { Serial.printf("Meal stopped: only %.0f g after %d bursts (hopper empty or jammed?).\n", g, mealBursts); mealRunning = false; manualMeal = false; waitUntil = now + 600000UL; return; }
+    if (!manualMeal && capReached()) return;
+    Serial.printf("%.0f g -> burst %d\n", g, mealBursts + 1);
+    autoBurst();
+    return;
+  }
+
+  if (g >= MIN_GRAMS) { emptySince = 0; return; }  // enough kibble left
+  if (emptySince == 0) { emptySince = now; return; }
+  if (now - emptySince < BOWL_EMPTY_MS) return;
+  if (capReached()) {
+    static unsigned long lastMsg = 0;
+    if (now - lastMsg > 60000UL) { Serial.println("Bowl empty but hourly cap reached - waiting."); lastMsg = now; }
+    return;
+  }
+  Serial.printf("Bowl empty (%.0f g) -> meal starts\n", g);
+  mealRunning = true; manualMeal = false; mealBursts = 0; emptySince = 0;
+  autoBurst();
+}
+
+bool weighNow(float &g) {                          // current kibble weight; false if not calibrated or HX711 silent
+  if (scaleFactor == 0) return false;
+  if (scaleGrams(g)) return true;
+  long raw;
+  if (!scaleFreshRaw(raw)) return false;
+  g = (raw - scaleOffset) / scaleFactor;
+  return true;
+}
+
+// Short press -> fill to TARGET_GRAMS. Long press -> tare with the empty bowl (beep when saved).
+void handleButton() {
+  unsigned long t0 = millis();
+  while (digitalRead(SIDE_BUTTON_PIN) == LOW) {
+    if (millis() - t0 >= LONG_PRESS_MS) {
+      Serial.println("Button: long press -> tare");
+      btnLed(true);                                // LED on while weighing
+      bool ok = scaleZero();
+      btnLed(false);
+      if (ok) beep(150);                           // one beep: zero saved
+      else beeps(3, 120, 900);                     // three low beeps: HX711 does not answer
+      return;
+    }
+    delay(10);
+  }
+  float g;
+  if (!weighNow(g)) {                              // no usable scale: just one burst
+    Serial.println("Button: short press -> one burst (scale not ready)");
+    dispenseOnce();
+    scaleFlush();
+    return;
+  }
+  if (g < BOWL_GONE_GRAMS) { Serial.printf("Button: no bowl on the plate (%.0f g) -> nothing\n", g); blinkLed(2); return; }
+  if (g >= TARGET_GRAMS) { Serial.printf("Button: bowl already holds %.0f g -> nothing\n", g); blinkLed(1); return; }
+  Serial.printf("Button: %.0f g in the bowl -> filling up to %.0f g\n", g, TARGET_GRAMS);
+  mealRunning = true; manualMeal = true; mealBursts = 0; emptySince = 0;
+  autoBurst();                                     // first burst now; autoFeed() does the rest
+}
+
+// ---------------- power ----------------
+void idleWait() {
+  bool awake = !LIGHT_SLEEP || millis() - lastSerial < AWAKE_AFTER_SERIAL_MS
+               || digitalRead(SIDE_BUTTON_PIN) == LOW || btnStable == LOW;
+  if (awake) { delay(5); return; }
+  Serial.flush();
+  esp_sleep_enable_timer_wakeup(SLEEP_MS * 1000ULL);
+  gpio_wakeup_enable((gpio_num_t)SIDE_BUTTON_PIN, GPIO_INTR_LOW_LEVEL);   // a press wakes it at once
+  esp_sleep_enable_gpio_wakeup();
+  esp_light_sleep_start();                         // GPIO levels (LEDs, servo line low) are kept while asleep
+}
+
+void setup() {
+  setCpuFrequencyMhz(80);                          // plenty for this, and less current
+  Serial.begin(115200);
+  pinMode(SIDE_BUTTON_PIN, INPUT_PULLUP);
+  pinMode(BTN_LED_PIN, OUTPUT);
+  btnLed(false);
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, HIGH);
+  analogSetPinAttenuation(VBAT_PIN, ADC_11db);     // 0..~3.1 V on the pin = 0..6.2 V battery
+  scaleBegin();
+  BUZ_ATTACH();
+  BUZ_TONE(0);
+
+  PWM_ATTACH();
+  moveSmooth(REST_ANGLE);                          // start level
+  delay(300);
+  servoOff();
+
+  batteryPoll(true);
+  beep(60);                                        // short "hello" beep at power-up
+  Serial.println();
+  Serial.println("Cat feeder v4 (LOLIN32 Lite, battery) - automatic mode ON.");
+  Serial.println("Button: short press = fill to target, hold 2 s = tare (beep). Red LED flashing = charge the battery.");
+  Serial.println("Serial: angle 0-180, r / t / c, a (auto on/off), w (weight), z (zero), k <grams>, b (battery), p (beep)");
+  Serial.printf("Battery %d mV\n", vbatMv);
+  if (scaleFactor == 0) Serial.println("Scale NOT calibrated yet: automatic feeding is off until you send z, then k <grams>.");
+}
+
+void loop() {
+  if (pressed()) {
+    btnLed(false);
+    handleButton();
+    waitRelease();
+  }
+  autoFeed();
+  handleSerial();
+  if (!mealRunning) batteryPoll();
+  lowBatteryFlash();
+  idleWait();
+}

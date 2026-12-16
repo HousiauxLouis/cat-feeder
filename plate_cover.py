@@ -7,7 +7,7 @@ Scale plate cover: replaces the bowl ring / clip-on ring.
   - a bowl seat (separate ring, pressed into a groove) for a bowl 130 mm at the bottom, as close to the plinth
     as the bowl's wider top allows
 Pan-local coordinates of base_v3: origin = pan centre, z = 0 floor, -x = toward the feeder.
-Printed as two parts: the cover upside down (top face on the bed), the ring upside down too.
+Build 2: one part (bowl edge merged), printed upright with supports under the deck. Build 1 = cover + separate ring 18b.
 """
 import math
 import numpy as np, trimesh
@@ -28,7 +28,7 @@ SEAT_CLR = 1.0               # bowl bottom to the seat ring
 EDGE_H = 5.0                 # height of the bowl edge
 EDGE_W = 3.0                 # wall of the bowl edge at its top
 PEG_R, PEG_L = 2.95, 5.0     # pegs into the plate's wells (wells are 6.2 x 5.4)
-M2_CLR_R, M2_HEAD_R, M2_HEAD_H = 1.15, 2.2, 2.0
+M2_CLR_R, M2_HEAD_R, M2_HEAD_H = 1.2, 2.3, 2.0   # M2 round head (pan DIN 7985 4.0 x 1.6, button ISO 7380 3.5 x 1.3): hole 2.4, head pocket 4.6 x 2.0
 
 Z_PLATE_TOP = B.Z_FREE + F.PL_T                 # 25.2
 Z_DECK_TOP = Z_PLATE_TOP + DECK_T
@@ -74,16 +74,12 @@ for (x, y) in SCREWS:
     cover += cyl(PEG_L + 0.01, PEG_R, z=Z_PLATE_TOP - PEG_L, x=x, y=y)
     cover -= cyl(PEG_L + DECK_T + 2, M2_CLR_R, z=Z_PLATE_TOP - PEG_L - 1, x=x, y=y)
     cover -= cyl(M2_HEAD_H + 1, M2_HEAD_R, z=Z_DECK_TOP - M2_HEAD_H, x=x, y=y)
-# groove for the bowl edge ring
-cover -= (cyl(GROOVE_D + 1, GROOVE_R1, x=BOWL_DX, z=Z_DECK_TOP - GROOVE_D) - cyl(GROOVE_D + 3, GROOVE_R0, x=BOWL_DX, z=Z_DECK_TOP - GROOVE_D - 1))
-
-# bowl edge ring (separate part): conical inside that follows the bowl's flare, tongue underneath
-edge = Manifold.cylinder(EDGE_H, R_SEAT_OUT, R_SEAT_OUT, 256) - Manifold.cylinder(EDGE_H + 0.02, R_SEAT_IN0, R_SEAT_IN1 + 0.01, 256).translate((0, 0, -0.01))
-edge += Manifold.cylinder(GROOVE_D - 0.2, GROOVE_R1 - TONGUE_CLR, GROOVE_R1 - TONGUE_CLR, 256).translate((0, 0, -(GROOVE_D - 0.2))) \
-    - Manifold.cylinder(GROOVE_D + 1, GROOVE_R0 + TONGUE_CLR, GROOVE_R0 + TONGUE_CLR, 256).translate((0, 0, -GROOVE_D - 0.5))
-edge = edge.translate((BOWL_DX, 0, Z_DECK_TOP))
-for (x, y) in SCREWS:                         # relief over any screw head the ring sits on
-    edge -= cyl(GROOVE_D + 2.2, M2_HEAD_R + 0.4, z=Z_DECK_TOP - GROOVE_D - 0.2, x=x, y=y)
+# bowl edge (build 2: part of the cover, no separate ring): conical inside that follows the bowl's flare
+edge = Manifold.cylinder(EDGE_H + 0.01, R_SEAT_OUT, R_SEAT_OUT, 256) - Manifold.cylinder(EDGE_H + 0.03, R_SEAT_IN0, R_SEAT_IN1 + 0.01, 256).translate((0, 0, -0.01))
+edge = edge.translate((BOWL_DX, 0, Z_DECK_TOP - 0.01))
+for (x, y) in SCREWS:                         # every screw head must be inside the bowl edge (reachable with the bowl out)
+    assert math.hypot(x - BOWL_DX, y) + M2_HEAD_R + 0.5 < R_SEAT_IN0, (x, y)
+cover += edge
 
 # stand-ins
 bowl = Manifold.cylinder(BOWL_H, BOWL_BOT_D / 2, BOWL_TOP_D / 2, 256) - Manifold.cylinder(BOWL_H, BOWL_BOT_D / 2 - 2, BOWL_TOP_D / 2 - 2, 256).translate((0, 0, 2))
@@ -100,7 +96,7 @@ def export(m, name, rot=None):
     b = m.bounding_box()
     mm = m.translate((-(b[0] + b[3]) / 2, -(b[1] + b[4]) / 2, -b[2])).to_mesh()
     t = trimesh.Trimesh(np.asarray(mm.vert_properties)[:, :3], np.asarray(mm.tri_verts), process=False)
-    t.export(f"out_v2/{name}.stl")
+    t.export(f"{F.OUT}/{name}.stl")
     n = t.face_normals; c = t.triangles_center; a = t.area_faces
     d = (n[:, 2] < -0.7072) & (c[:, 2] > 0.3); fl = d & (n[:, 2] < -0.999)
     print(f"{name:26s} watertight={t.is_watertight} size={np.round(t.extents, 1)} bridges={a[fl].sum():.0f} mm2 steep={a[d & ~fl].sum():.0f} mm2")
@@ -108,14 +104,16 @@ def export(m, name, rot=None):
 
 if __name__ == "__main__":
     print(f"bowl centre {BOWL_DX:.1f} mm toward the plinth | seat r {R_SEAT_IN0:.1f}->{R_SEAT_IN1:.1f}, edge outer r {R_SEAT_OUT:.1f}")
-    print("bodies cover/edge", len(cover.decompose()), len(edge.decompose()))
+    print("bodies cover", len(cover.decompose()))
     plate = B.plate
     checks = {
         "cover x plate": (cover, plate), "cover x pan": (cover, B.pan), "cover x plinth": (cover, plinth_l), "cover x floor": (cover, floor),
         "cover x bar": (cover, B.cell), "cover x HX711": (cover, B.hx711), "cover x lock screw head": (cover, B.lock_head),
-        "edge x cover": (edge, cover), "edge x plinth": (edge, plinth_l), "bowl x edge": (bowl, edge), "bowl x cover": (bowl, cover),
-        "bowl x plinth": (bowl, plinth_l), "bowl x feeder base": (bowl, base_l), "bowl x flap": (bowl, flap_l),
+        "bowl x cover": (bowl, cover),
+        "bowl x plinth": (bowl, plinth_l), "bowl x feeder base": (bowl, base_l),
     }
+    if F.FLAP:
+        checks["bowl x flap"] = (bowl, flap_l)
     for k, (a, b) in checks.items():
         print(f"  {k:24s} overlap {(a ^ b).volume():8.2f}  gap {a.min_gap(b, 20):6.2f}")
     # the plate (and the cover with it) moves down under load: check 1 mm of travel
@@ -123,6 +121,7 @@ if __name__ == "__main__":
         c2 = cover.translate((0, 0, -dz))
         print(f"  cover {dz} mm lower: x pan {(c2 ^ B.pan).volume():.2f}  x plinth {(c2 ^ plinth_l).volume():.2f}  floor gap {c2.min_gap(floor, 5):.2f}")
     print(f"  M2 screw: head underside z {Z_DECK_TOP - M2_HEAD_H:.1f}, well bottom {Z_PLATE_TOP - B.STOP_WELL:.1f}, plate hole down to {B.Z_FREE - B.STOP_BOSS:.1f}"
-          f" -> M2 x 10 bites {10 - (Z_DECK_TOP - M2_HEAD_H - (Z_PLATE_TOP - B.STOP_WELL)):.1f} mm, M2 x 12 bites {12 - (Z_DECK_TOP - M2_HEAD_H - (Z_PLATE_TOP - B.STOP_WELL)):.1f} mm")
-    export(cover, "18_scale_plate_cover", rot=(180, 0, 0))     # top face on the bed
-    export(edge, "18b_bowl_edge_ring", rot=(180, 0, 0))        # top face on the bed, tongue up
+          f" (insert {B.M2_INS_L:.0f} mm under it) -> M2 x 10 bites {10 - (Z_DECK_TOP - M2_HEAD_H - (Z_PLATE_TOP - B.STOP_WELL)):.1f} mm, M2 x 12 bites {12 - (Z_DECK_TOP - M2_HEAD_H - (Z_PLATE_TOP - B.STOP_WELL)):.1f} mm")
+    # build 2: one part with the bowl edge. Printed upright (skirt on the bed) with supports under the deck and pegs:
+    # upside down the 5 mm edge would leave the visible top face on supports.
+    export(cover, "18_scale_plate_cover")

@@ -4,21 +4,21 @@
 The feeder tops the bowl up to a target weight when it runs low.
 
 - **CAD** (Python + manifold3d): `full_feeder_v2.py`, `shelf_module.py`, `base_v3.py`, `plate_cover.py`, `pcb_adapter.py`
-- **Printable STLs**: `out_v2/` (+ `pcb/` for the DIY PCB plates and adapter)
-- **Firmware**: `firmware/feeder_v3/feeder_v3.ino` (ESP32-C3 SuperMini, servo, HX711)
-- **DIY copper-tape PCB**: `pcb/make_pcb.py`
-- **Assembly guide**: [`docs/ASSEMBLY.md`](docs/ASSEMBLY.md)
+- **Build 2 (current design, battery powered)**: STLs in `out_v3/`, DIY PCB for the WEMOS LOLIN32 Lite in `pcb/`,
+  firmware `firmware/feeder_v4/` (18650, buzzer, low-battery warning), guide [`docs/ASSEMBLY.md`](docs/ASSEMBLY.md)
+- **Build 1 (first feeder, USB powered)**: STLs in `out_v2/`, firmware `firmware/feeder_v3/` (ESP32-C3 SuperMini),
+  PCB in `legacy/pcb_esp32c3_build1/`, guide [`docs/ASSEMBLY_build1.md`](docs/ASSEMBLY_build1.md)
 - **Old designs**: `legacy/` (reference only)
 
 ## Build
 
 ```bash
-pip install "manifold3d==3.5.5" trimesh shapely mapbox_earcut matplotlib numpy   # manifold3d 4.x breaks the scripts
-python3 full_feeder_v2.py && python3 base_v3.py && python3 plate_cover.py && python3 pcb_adapter.py
-(cd pcb && python3 make_pcb.py)
-python3 check_v2.py   # interference checks, overlaps must be 0
+python3 -m venv .venv && .venv/bin/pip install "manifold3d==3.5.5" trimesh shapely mapbox_earcut matplotlib numpy
+(cd pcb && ../.venv/bin/python make_pcb.py)
+.venv/bin/python full_feeder_v2.py && .venv/bin/python base_v3.py && .venv/bin/python plate_cover.py
+.venv/bin/python check_v2.py   # interference checks, must end with "PROBLEMS: none"
 
-arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc firmware/feeder_v3
+arduino-cli compile --fqbn esp32:esp32:lolin32-lite firmware/feeder_v4
 ```
 
 See `CLAUDE.md` for design notes, wiring and firmware settings.

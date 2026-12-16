@@ -1,126 +1,159 @@
-# DIY cat feeder v2 – print & assembly guide
+# DIY cat feeder – build 2: print & assembly guide
 
-Same feeder as v1 (base, hopper, slat sleeve, lid, flap, ESP32-C3), now standing on a full plinth with a round scale tray for a bought bowl,, but the rotating disc is replaced by the **tilting shelf** you tested. The shelf module stands on the base floor, and the hopper funnel now ends in a wide spigot that drops into the module's duct. The spigot's front wall is the lip over the shelf. Its back wall goes on down to 1 mm above the shelf, so crumbs can't get into the crack behind the shelf.
+This is the second feeder. It is the same tilting-shelf feeder as build 1 ([`ASSEMBLY_build1.md`](ASSEMBLY_build1.md)), with these changes:
 
-What's gone: bottom plate, disc, rollers, top plate, spacers, the anti-jam rubber strip, the 3 posts and the ramp in the base.
+- **Battery powered.** A WEMOS LOLIN32 Lite and one 18650 cell replace the USB-powered ESP32-C3. The USB-C port sits right behind a USB-C-sized hole in the back wall and charges the battery.
+- **Everything goes on one DIY PCB** (`pcb/`): the servo header, the button, the HX711, the battery, the buzzer, and the parts the circuit needs.
+- **Piezo buzzer.** It beeps when you tare (long press on the button).
+- **Low-battery warning.** The red LED in the button flashes once a second when the battery needs charging.
+- **The hopper is screwed to the dispenser** from below, so pulling the lid can't lift the hopper and spill kibble.
+- **The scale tray is locked to the plinth with 2 screws** (was 1), so it stays aligned.
+- **A hole in the base floor** lets the scale wires go from the plinth up to the PCB.
+- **A bottom plate closes the plinth.**
 
-Hopper capacity: about 2.6 L, roughly 1.2 kg of kibble. Minimum print bed: 190 × 190 mm. The hopper is 205 mm tall.
+![Base layout](images/base_v3_layout.png)
 
-## Parts
+## Parts (`out_v3/`)
 
-| # | File | Colour | Print orientation / notes |
-|---|------|--------|---------------------------|
-| 01 | base | dark | As exported (open top up). No supports. |
-| 02 | shelf_housing | any | Upright, as exported. Supports only for the small round parts on the servo side (pads, band posts, bearing hole). Same part as T1 of the test module. |
-| 03 | shelf | any | Top face down. |
-| 04 | key_shaft | any | Standing. 100% infill. |
-| 05 | servo_coupler | any | Flat, as exported. The lever sits 2.2 mm above the bed (room for the spring's hook): supports (touching the build plate) under it. 100% infill. |
-| 06 | servo_bracket | any | Plate on the bed, pillars up. |
-| 07 | hopper | dark | Upside down (open top on the bed), as exported. No supports: the funnel is 60–68°. |
-| 08a | sleeve_ring_bottom | wood PLA | Flat, pockets up. No supports. |
-| 08b | sleeve_ring_top | wood PLA | Flat, as exported (slots up). No supports. |
-| 08c/08d | sleeve_bar ×64 | wood PLA | Lying flat (174 mm). 08d = a plate of 16 bars: print it 4 times. |
-| 09 | lid | dark | Upside down (flat top on the bed). |
-| 09b | lid_seal_TPU | TPU (95A) | Flat. |
-| 10 | plinth | wood PLA or dark | Upright, as exported. No supports. Replaces the 4 legs: full base under the feeder, 68 mm tall, with a round bay at the front for the bowl tray. |
-| 11 | flap | wood PLA | Flat. Now 63 mm wide to cover the wider outlet. |
-| 14a | feeder_pcb_male | PETG/ASA | Ridges up, as exported. DIY PCB, plate 1: one ridge per copper trace. |
-| 14b | feeder_pcb_female | PETG/ASA | As exported (grooves up). DIY PCB, plate 2: cover with the solder windows and labels. |
-| 15 | feeder_pcb_adapter | any | As exported, no supports (one 20 mm bridge). Carries the PCB on the two floor bosses of the base; replaces the ESP32 cradle and clip. |
-| 16 | scale_pan | dark | Upright, as exported, no supports. Round tray with the pad for the load cell, the HX711 tray and the lock tab at the back. |
-| 17 | scale_plate | dark | Upside down, as exported: flat top on the bed, no supports. Bolts onto the free end of the load cell. |
-| 18 | scale_plate_cover | dark | Upside down, as exported (top face on the bed), no supports. Screws onto the plate through its 4 former stop holes; skirt down to 1.5 mm above the floor; back edge follows the plinth (1 mm gap), around its rounded corners too. |
-| 18b | bowl_edge_ring | dark | Upside down, as exported. Presses into the groove of the cover: holds a bowl 130 mm at the bottom. |
+| # | File | Changed since build 1? | Print orientation / notes |
+|---|------|---|---|
+| 01 | base | **yes** | As exported (open top up). No supports. New: 3 PCB standoffs, a pocket in the back wall for the LOLIN32's edge with a USB-C-sized hole, battery rails with an M2 insert hole, scale-wire slot, ear screws from below. The old ESP32 bosses are gone. |
+| 02 | shelf_housing | **yes** | Upright, as exported, same supports as before. New: thicker ears (6 mm) with inserts from below, front ears at x 70, two hopper tabs on gussets (no support needed), 2 pads (45° gussets) with M3 inserts for the roof; their holes are square to the sloped pad top (7.5° from vertical), so press the insert in square to the pad, not straight down. |
+| 02b | housing_roof | **new** | Flat, as exported (top face on the bed), no supports. Covers the open top of the housing in front of the lip, so kibble kicked up by the shake can't jump over the side walls into the base. |
+| 03–06 | shelf, key_shaft, servo_coupler, servo_bracket | no | As in build 1. |
+| 07 | hopper | **yes** | Upside down, as exported, no supports. New: 2 bosses under the funnel for the hopper screws. |
+| 08 | sleeve | **yes** | Wood PLA, upright as exported (chamfer end on the bed), no supports. 182 × 182 × 185 mm, about 320 g. One piece instead of build 1's 2 rings + 64 glued bars: closed skin, the 64 slats alternate full height / 1.5 mm lower. Same fit on the hopper and under the lid. |
+| 09 / 09b | lid / TPU seal | no | As in build 1. |
+| 10 | plinth | **yes** | Upright, as exported. New: wider arch (44 mm), 2 lock-screw holes, posts end 5 mm above the floor with M3 inserts underneath. |
+| 10b | plinth_bottom_plate | **new** | Flat, as exported (screw-head pockets on the bed). 2.5 mm plate with a 5 mm pad under each post. |
+| 11 | flap | **removed** | Build 2 has no flap: the base has no hinge lugs or pin hole, the outlet stays open. |
+| 16 | scale_pan | **yes** | Upright, as exported, no supports. New: wider tongue and hook block, 2 lock screws, wire hole moved to y +15, the +x landing pad moved to x 56 (with the cover screw above it). |
+| 17 | scale_plate | **yes** | Upside down, as exported. Wider notch for the two lock-screw heads. The 4 cover holes now take **M2 heat inserts** (Ø3.2 × 4.5 at the bottom of each Ø6.2 well); the +x hole moved from x 62 to 56 so it sits inside the bowl edge. |
+| 18 | scale_plate_cover | **yes** | **One part now: the bowl edge (18b) is merged into the cover.** Print upright (skirt on the bed) with supports under the deck and the 4 pegs (tree supports work); the visible top stays clean. Holes for M2 round-head screws: Ø2.4 through, Ø4.6 × 2.0 pocket for the head. |
+| pcb | feeder_pcb_male / feeder_pcb_female | **new** | PETG or ASA. Male: ridges up. Female: as exported (grooves up). |
 
-**If you already printed the test module:** parts 02–06 are the same as T1, T2, T6, T3 and T5, so reuse them. Only the test hopper (T4) is replaced by the real hopper.
+The adapter (15) and the ESP32-C3 cradle are no longer used: the PCB screws straight onto the base standoffs.
 
 ## Hardware
 
-- **Shelf module → base floor:** 4 × M3 × 10 screws and 4 M3 nuts. The nuts sit in the hex recesses under the base floor.
-- **Shelf pivot:** 1 × M4 bolt as the axle on the left side, as in the test module.
-- **Servo bracket:** 3 × M3 × 20 screws into the pads of the housing. **Servo:** 2 × M2 × 8 screws.
-- **Return band:** 1 small rubber band or hair elastic, lever → hook post.
-- **Plinth:** 4 × M4 heat inserts (in the top of its 4 posts), 4 × M4 × 12 bolts from inside the base: the same inserts and bolts as the legs.
-- **PCB + adapter:** the 2 M3 heat inserts already in the base floor bosses, 2 × M3 × 12 and 2 × M3 × 10 screws.
-- **Flap hinge:** 1 piece of 1.75 mm filament, about 80 mm long.
-- **Button:** 1 × 22 mm metal push button in the side hole (wall 3 mm).
-- **Electronics:** 470–1000 µF capacitor across the servo's + and −.
+| Where | What |
+|---|---|
+| Base → plinth | 4 × M4 heat inserts (plinth post tops) + 4 × M4 × 12 bolts from inside the base (same as build 1) |
+| PCB → base | 3 × M3 heat inserts (standoffs) + 3 × M3 × 8; a 4th standoff under the cut corner just supports the board |
+| Shelf module → base floor | 4 × M3 heat inserts **pressed into the bottom of the 4 ears** + 4 × M3 × 8 **from below**, through the floor (no nuts any more) |
+| Roof → shelf housing | 2 × M3 heat inserts (pads on the housing side walls, from the top) + 2 × M3 × 8 |
+| Hopper → shelf module | 2 × M3 heat inserts in the hopper bosses + 2 × M3 × 10 up through the module tabs |
+| Bottom plate → plinth | 4 × M3 heat inserts (bottom of the posts) + 4 × M3 × 8 round head (pan or button head; the heads sit in 6.6 × 2.8 mm pockets) |
+| Scale tray → plinth | **2** × M3 × 16 |
+| Scale | as build 1: 4 × M4 × 10, 2 × M3 × 6 (HX711), cover 4 × M2 heat inserts (in the plate wells) + 4 × M2 × 10 round head (pan or button head; × 12 also fits) |
+| Shelf module | M4 pivot bolt, 3 × M3 × 20 (servo bracket), 2 × M2 × 8 (servo), return spring |
+| 18650 holder | 1 × M2 heat insert (pressed into the floor from the top, in the middle of the holder seat) + 1 × M2 screw through the hole in the middle of the holder |
 
-## Assembly order
-
-1. Press the M3 inserts into the 2 bosses at the back-left of the base floor, and the M4 inserts into the 4 posts of the plinth. Bolt the base onto the plinth with the 4 × M4 × 12 (the bay faces the front, under the outlet).
-2. Mount the PCB with the ESP32 on its adapter over the 2 floor bosses (see Electronics). The USB-C port sits right behind the hole in the back wall.
-3. Build the shelf module as for the test: shelf, key shaft, M4 pivot, coupler with the lever pointing down, rubber band. Leave the servo off for now.
-4. Put an M3 nut in each of the 4 hex recesses under the base floor (a bit of tape holds them). Set the module on the floor, **chute toward the front**: the end of the chute touches the inside of the front wall and lines up with the outlet. Screw the 4 ears down with M3 × 10.
-5. Upload `feeder_v3.ino`. The servo goes to `REST_ANGLE` (90°). Fit the horn at that angle, then the servo and bracket (3 × M3 × 20), with the horn in the coupler slot and the servo tabs flat on the bracket.
-6. Wire the servo, the side button and the HX711 to the ESP32 (see Electronics). The servo cable runs along the floor on the right, then to the back-left.
-7. Hinge the flap with the filament pin.
-8. **Sleeve (see-through kit):** put a drop of superglue in each pocket of the bottom ring (08a) and push the 64 bars in, 5 mm deep. Slide the bottom ring with its bars over the hopper from the top, down onto the hopper's chamfer. Put the top ring (08b) on the hopper top, then clip each bar top into its slot from the outside, with a dot of glue. The lid skirt covers the top ring and holds the bars. Then set the hopper on the base. The spigot at the bottom of the funnel drops into the module duct (0.4 mm play all round), and the hopper rests on the base, not on the module. The back wall of the spigot sticks out 19 mm under the hopper: don't set the hopper down on it when it's off the feeder. Put the seal in the lid and press the lid on.
-9. Build the scale tray (see below). Pass the switch wire through the hole at the back of the tray, lay it beside the hook block, and lower the feeder so the bay wall of the plinth drops between the tray and the hook block: the tray is now locked to the feeder. Inside the plinth, bring the wire up through one of the two small holes in the base floor (front corners) to the ESP32.
-
-## First run
-
-1. With the hopper empty, send `r`, `t`, `c` in the Serial Monitor. Check the shelf tips **forward** (front edge down); if not, change `TILT_DIR`. The sketch starts with your `-1`.
-2. Fill the hopper. Nothing must come out at rest, even when you tap the feeder.
-3. Calibrate the scale (`z`, then `k <grams>`, see below). With the bowl empty, a meal then starts after 8 s: one burst, 5 s pause, weigh, and so on until `TARGET_GRAMS` is in the bowl.
-
-**Serial commands:** `a` switches automatic mode on or off, `w` shows the weight, `z` zeroes the scale, `k <grams>` calibrates it. The scale settings are described in the scale section below.
+**Electronics:**
+- WEMOS LOLIN32 Lite with male headers, soldered pins down, with the plastic spacer under the board.
+- One protected 18650 cell and a single-cell 18650 holder with wires. The holder is assumed to be 77 × 21 mm.
+- **Remove the LOLIN32's JST battery socket** (hot air, or cut it and clean the pads). A short cable from J3 is soldered to its two pads; this lets the board sit against the back wall.
+- MG90S servo.
+- 22 mm push button with a red LED rated 3–6 V.
+- HX711 board and the 5 kg bar load cell.
+- A 4-pin plug and socket (Dupont or JST-XH) in the HX711 cable, inside the plinth, so the scale tray can come off.
+- Copper tape for the DIY PCB.
+- **JST PH 2.0 mm:** 2 × 2-pin straight headers (B2B-PH-K-S), 2 × 4-pin straight headers (B4B-PH-K-S), and the matching pre-crimped cables (2 × 2-pin, 2 × 4-pin, ~15–20 cm). Pre-crimped cables have no fixed colour order: check each one against the table below before powering up.
+- On-board parts:
+  - **J1:** 3-pin header, 2.54 mm (the servo keeps its own plug)
+  - **C1:** 1000 µF 10 V electrolytic, 10 mm can, 5 mm lead spacing
+  - **R1:** 68 Ω
+  - **R2, R3:** 100 kΩ each
+  - **BZ1:** passive piezo buzzer, 12 mm, legs 7.6 mm apart
 
 ## Electronics (DIY PCB)
 
-The ESP32-C3 SuperMini plugs into a home-made board: two printed plates with copper tape between them (files in the `pcb` folder: pad map, connected view, 1:1 cutting template, generator script).
+Files in `pcb/`:
+- `feeder_pcb_padmap.png`: board view
+- `feeder_pcb_connected.png`: what plugs into each connector
+- `feeder_pcb_cut_template.pdf`: 1:1 copper cutting template
+- `make_pcb.py`: the generator
 
-| What | Where on the PCB | ESP32 pin |
-|---|---|---|
-| Servo | header J1, plug order −, +, S | GPIO 1 |
-| Side button | pads BTN and GND | GPIO 0 |
-| HX711 VCC / GND | pads 3V3 and GND | 3V3 / GND |
-| HX711 DT | pad DT | GPIO 5 |
-| HX711 SCK | pad SCK | GPIO 7 |
-| Capacitor C1, 470–1000 µF | on the board, across 5V and GND next to J1 | – |
+![Connected view](../pcb/feeder_pcb_connected.png)
 
-`feeder_v3.ino` already uses these pins. Power: USB-C through the back wall.
+No wire goes through the board. Every pin and lead comes up **beside** its copper strip, never through it; you solder pin and copper together in the cover window. Every off-board part plugs into a JST PH header. The headers sit on the module side, so the cables plug in from above.
+
+| Connector | Pin | Net | Goes to | GPIO |
+|---|---|---|---|---|
+| J2 (cell) | 1 / 2 | BAT+ / GND | 18650 holder + / − | – |
+| J3 (ESP bat) | 1 / 2 | BAT+ / GND | LOLIN32 battery pads (where the JST socket was) + / −. **Check the polarity on the silkscreen.** | – |
+| J4 (HX711) | 1 / 2 / 3 / 4 | SCK / GND / DT / 3V3 | HX711 SCK / GND / DT / VCC | 17 / – / 18 / – |
+| J5 (button) | 1 / 2 / 3 / 4 | BTN / GND / LED+ / GND | button NO / C / LED+ / LED− | 4 / – / 13 via R1 / – |
+| J1 (servo) | − + S | GND / BAT+ / SERVO | servo plug brown / red / orange | 27 |
+| BZ1 | | | piezo buzzer | 25 |
+| R2/R3 | | | battery voltage divider | 36 (VP) |
+
+Pin 1 of each JST header is engraved "1" on the cover and drawn as a square in both pictures. The J references are also engraved on the module side of the male plate.
+
+**Power.** The servo runs straight from the battery (3.0–4.2 V). It has a bit less torque than on 5 V; C1 smooths the current peaks.
+
+**Without a cell in the holder the servo doesn't move**, even with USB plugged in. The LOLIN32 charges the cell through USB-C.
 
 **Building the board:**
-1. Cut the copper strips with the 1:1 template and lay them on the ridges of the male plate; overlap them at the corners.
-2. Push the ESP32 (USB at the notch), the capacitor (+ toward the board's middle) and the 3-pin header through from the smooth side of the male plate.
-3. Press the cover on and solder every pin, lead and corner through its window. Solder the button and HX711 wires into their holes.
+1. Cut the copper strips with the 1:1 template and lay them on the ridges of the male plate, whole: there are no holes to punch. Overlap them at the corners. The GND spine is in two pieces.
+2. From the smooth side of the male plate, push through the LOLIN32 pins, J1, the 4 JST PH headers and the leads of C1, R1–R3 and BZ1. Each one comes up beside its strip. The LOLIN32 goes components up, with the USB-C at the notch end. Bend the wire leads (C1, R1–R3, BZ1) over onto the copper next to their hole.
+3. Press the cover on and screw it down. Solder every pin and lead through its window, heating pin and copper together so the solder bridges the small gap. Then solder the corners.
+4. Check for shorts with a multimeter, especially between the JST pins (2.0 mm apart).
+5. Solder the J3 cable's free end to the LOLIN32's battery pads, and the J2, J4 and J5 cables to the holder, the HX711 lead and the button. Plug the cables in last.
 
-**Mounting it in the base (no change to the base):**
-1. Remove the old cradle. Set the adapter on the floor so its two big caps sit over the two floor bosses.
-2. Lay the PCB on the adapter, ESP32 on top, USB-C toward the hole in the back wall.
-3. Two M3 × 12 through the PCB's top holes and the caps into the floor inserts; two M3 × 10 through the bottom holes into the adapter's posts. The four holes are slots: slide the board until the USB-C port sits just behind the wall hole, then tighten.
+**Check before printing the plates and the base:** compare the pin labels on your board with `feeder_pcb_padmap.png`. Three values come from your photo; measure them, set them at the top of `pcb/make_pcb.py`, and regenerate (PCB first, then the base):
+- `PIN1_FROM_USB_EDGE` (13.1 mm): from the board's USB edge to the centre of the G pin.
+- `USB_DX` (6.1 mm): USB-C centre from the board's centre line.
+- `USB_OH` (0.5 mm): how far the USB-C receptacle's face sticks out past the board's edge. The cable's plug body stops at the outside of the wall, 1.2 mm in front of the port; that's like a thick phone case, so most cables reach.
 
-## Scale tray (load cell + HX711)
+The module sticks out 1.6 mm past the plates' edge; it goes into a pocket in the back wall. The plates have one corner cut round to clear the base's rounded corner, so there are 3 screws plus a 4th support post (no screw) under that corner.
 
-**How it works:** the bowl stands on a round plate that is carried only by a bar load cell. The back end of the bar is bolted down onto the tray; the front end is bolted up to the plate. Tray and plate never touch each other. The HX711 board reads the bar and the ESP32 knows the weight of kibble in the bowl, in grams. No springs, no switch, nothing to adjust mechanically.
+## Assembly order
 
-**Parts:**
-- 1 bar load cell, 75 mm long, M4 holes (the model assumes a 12.7 × 12.7 mm section).
-- 1 HX711 board (34 × 21 mm, 2 mounting holes on one short edge) + 2 × M3 × 6 screws.
-- 4 × M4 × 10 socket-head screws: 2 from under the tray, 2 from the top of the plate.
-- 1 × M3 × 16 screw: locks the tray to the plinth.
-- 4 × M3 × 16 screws: adjustable overload stops in the plate.
-- Your bowl (up to 145 mm wide; 37 mm tall leaves 5.8 mm under the feeder).
+1. **Inserts:**
+   - base PCB standoffs (3 × M3; the 4th, smaller one has no insert)
+   - plinth post tops (4 × M4) and post bottoms (4 × M3)
+   - bottom of the 4 shelf-module ears (4 × M3)
+   - the 2 hopper bosses (2 × M3)
+2. **Bolt the base onto the plinth** with the 4 × M4 × 12 from inside the base. The bay faces the front.
+3. **Button** in the side wall, with its J5 cable soldered on. Run the cable along the back to the PCB.
+4. **PCB.**
+   - Plug the J4 cable in and pass it down through the slot in the floor, in front of the board. Plug in J3 (LOLIN32 battery pads) and J5.
+   - Set the board on its 4 standoffs about 3 mm from the back wall, module side up, USB-C toward the wall. Slide it back until the module's edge sits in the wall pocket and the USB-C port lines up with the hole (the screw holes are 3 mm slots). Fix it with 3 × M3 × 8.
+5. **18650 holder** between the two rails behind the shelf module, one M2 screw in its middle hole; plug its cable into J2. Leave the cell out for now.
+6. **Upload `firmware/feeder_v4/feeder_v4.ino`** through USB-C, with board "WEMOS LOLIN32 Lite".
+7. **Shelf module.**
+   - Build it as before: shelf, key shaft, M4 pivot, coupler, spring.
+   - Put the cell in, plug the servo onto J1, and let it go to `REST_ANGLE`.
+   - Fit the horn at that angle, then the servo and bracket.
+   - Check the shelf tilts freely, then lay the roof (02b) on the side walls (its tongue goes between the two short wall ends behind the lip) and fix it with 2 × M3 × 8 into the pads. It has to go on before the hopper.
+8. **Hopper + module = one unit.**
+   - Set the hopper upside down (open top on the table, the way it was printed) and lower the module upside down over the spigot.
+   - Drive 2 × M3 × 10 through the two module tabs into the hopper bosses.
+   - Then slide the sleeve (08) over the hopper from the top until it sits on the hopper's chamfer (no glue), and fit the lid.
+9. **Set the unit into the base.**
+   - The servo plug is already on J1, so lower the unit carefully and keep the cable clear.
+   - The 4 ears land on the 4 floor holes.
+   - From below, through the plinth (bottom plate off), screw 4 × M3 × 8 up through the floor into the ear inserts.
+10. **Scale tray.** Build it as in build 1, then:
+    - Run the HX711 wires out through the hole in the back of the pan, over the tongue beside the hook block, and into the plinth.
+    - Lower the feeder so the plinth's bay wall drops between the tray and the hook block.
+    - Fix it with **2** × M3 × 16 from inside the pan.
+    - Inside the plinth, plug the HX711 wires into the lead that comes down from the PCB.
+    - Cover: press an M2 insert into the bottom of each of the plate's 4 wells first (before the plate goes on). Set the cover on with its pegs in the wells and fix it with 4 × M2 × 10 round head. All 4 heads are inside the bowl edge.
+11. **Bottom plate:** 4 × M3 × 8 round head into the posts.
 
-**Assembly:**
-1. **Bar onto the tray:** lay the bar on the pad between the two small walls, with its **wire end at the back** (feeder side) and the arrow on its end label pointing **down**. Turn the tray over and fit 2 × M4 × 10 from below; the heads sink flush into the tray. The hole nearest the middle of the bar is a slot, so the screws find the threads whatever the exact spacing.
-2. **HX711:** solder the 4 load-cell wires (red → E+, black → E−, white → A−, green → A+) and 4 wires for the ESP32 (VCC, GND, DT, SCK). Screw the board onto its two posts beside the bar with 2 × M3 × 6 (or M2.5) through its two mounting holes; the hole edge goes at the back and the other end rests on the small bar. One post has a slot, so hole spacings from 14 to 17 mm fit. Pass the 4 ESP32 wires through the oval hole at the back of the tray.
-3. **Lock the tray to the feeder:** lay the wires beside the hook block and lower the feeder so the bay wall of the plinth drops between the tray and the hook block. From inside the tray, push the M3 × 16 through the hole in the raised tab, through the plinth wall, into the hook block.
-4. **Plate:** set the plate on the front end of the bar (the boss under the plate has two small walls that sit astride the bar; the notch in the plate's edge goes at the back). Fit 2 × M4 × 10 from the top; the heads sink flush under the bowl.
-5. **Plate cover:** set the cover on the plate so its 4 pegs drop into the 4 wells (no stop screws in them), then 4 × M2 × 10 (or × 12) from the top; the heads sink flush. Press the bowl edge ring into the groove of the cover (it also hides the front screw).
-6. The skirt of the cover stops 1.5 mm above the floor: if someone leans on the bowl, the skirt lands on the floor before the load cell is overloaded. Check that it does not touch the floor in normal use (`w` must not change when you lift the feeder 1 mm at the front).
-7. Check that the plate does not touch the tray anywhere (1.5 mm all round) and that no wire touches the plate or the free half of the bar.
+To take the hopper off later: remove the bottom plate, undo the 4 ear screws from below, and lift the hopper and the module out together.
 
-**Wiring:** HX711 VCC → **3V3** pad, GND → GND pad, DT → DT pad (GPIO 5), SCK → SCK pad (GPIO 7) of the PCB. Inside the plinth the 4 wires go up through one of the two small holes in the base floor (front corners) to the ESP32.
+## First run
 
-**Calibration (once, Serial Monitor at 115200, line ending = Newline):**
-1. Empty bowl on the plate → send `z`.
-2. Put a known weight in the bowl (100–300 g; weigh it on a kitchen scale) → send `k 200` (use your weight in grams).
-3. Send `w` to read the weight. Automatic feeding starts once the scale is calibrated.
+1. Open the Serial Monitor at 115200 baud. The feeder stays awake for 5 minutes after power-up and after every Serial command.
+2. Hopper empty: send `r`, `t`, `c` and check that the shelf tips **forward**.
+3. Calibrate the scale: `z` with the empty bowl, then `k <grams>` with a known weight. A long press on the button also tares; it beeps when the zero is saved, and gives three low beeps if the HX711 doesn't answer.
+4. Send `b` to read the battery. If a multimeter on the cell disagrees, set `VBAT_CAL` = multimeter ÷ reading.
 
-Redo `z` with the bowl empty whenever it no longer reads about 0 g (a load cell drifts by a few grams with temperature and time).
+**Low battery:** below 3.45 V at rest, the button's red LED flashes once a second. It stops above 3.6 V. Plug a USB-C charger into the back.
 
-**Settings in `feeder_v3.ino`:** `MIN_GRAMS` (a meal starts below this), `TARGET_GRAMS` (the feeder gives bursts until the bowl holds this much), `MAX_BURSTS_PER_MEAL`, `MAX_BURSTS_PER_HOUR`. The feeder never dispenses when the bowl is missing or when something heavy (the cat) is on the plate.
+**Battery life:** the ESP32 sleeps between scale readings (light sleep, roughly 2–3 mA with the HX711). How long a 3500 mAh cell lasts depends mostly on how much the servo draws at rest, which I haven't measured. Expect roughly 2–6 weeks. With `LIGHT_SLEEP = false` it is only 4–5 days.
 
-A different bowl or bar: set `BOWL_D`, `BOWL_H`, `CELL_W`, `CELL_H`, `HOLE_PITCH` at the top of `base_v3.py` and re-export.
+The scale part and its settings are unchanged; see the scale section in [`ASSEMBLY_build1.md`](ASSEMBLY_build1.md).
