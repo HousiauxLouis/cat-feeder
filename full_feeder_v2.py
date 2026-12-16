@@ -337,6 +337,26 @@ slats = [rib.translate((0 if i % 2 == 0 else -RIB_STEP, 0, 0)).rotate((0, 0, a))
          for i, (X, Y, a) in enumerate(rib_place)]
 sleeve = Manifold.batch_boolean([prism(rsq(skin_out, skin_r), SLV_Z0, HOP_H)] + slats, __import__('manifold3d').OpType.Add)
 sleeve -= prism(ring_in, SLV_Z0 - 1, HOP_H + 1)                             # the short slats reach past the skin: trim inside
+# Plain horizontal rings at both ends (build 2). Bottom ring: sits on the hopper's 45 deg chamfer (fills the notch
+# under the slats), its outer face starts flush with the hopper band (BODY) and widens at 45 deg to the slats' face.
+# Top ring: visible SLV_TOP_SHOW under the lid skirt, same outer face as the tall slats (lid fit unchanged), 45 deg
+# underneath between the slats so it prints without supports (sleeve prints upright).
+SLV_CLR = LIP_CLR                                    # same play as the sleeve has on the hopper walls
+SLV_BOT_Z0 = BAND_H + 2.0                            # ring bottom, 2 mm above the band's top corner: 1.6 mm footprint (+ brim)
+SLV_BOT_TOP = BAND_H + SLAT_IN + 8.0                 # 8 mm of plain ring above the chamfer
+SLV_TOP_SHOW = 8.0                                   # plain ring visible under the lid skirt
+_rib_w = RIB_OFF + 1.8                               # slat face outside the skin
+_lid_z0 = HOP_H - 12                                 # lid skirt bottom edge
+_out0 = rsq(BODY, BODY_R)                            # hopper band outline
+sleeve += Manifold.batch_hull([prism(_out0, SLV_BOT_Z0, SLV_BOT_Z0 + 0.01),
+                               prism(rib_outer, SLV_BOT_Z0 + (skin_out / 2 + _rib_w - BODY / 2), SLV_BOT_TOP)])
+_tz0 = _lid_z0 - SLV_TOP_SHOW
+sleeve += Manifold.batch_hull([prism(rsq(skin_out, skin_r), _tz0 - _rib_w, _tz0 - _rib_w + 0.01), prism(rib_outer, _tz0, HOP_H)])
+# inside: clear the hopper (walls, chamfer and band) by SLV_CLR all round
+_c = SLV_CLR * math.sqrt(2) - SLV_CLR                # the 45 deg face's offset, as a height shift
+sleeve -= Manifold.batch_hull([prism(rsq(BODY + 2 * SLV_CLR, BODY_R + SLV_CLR), BAND_H - 10, BAND_H + _c),
+                               prism(ring_in, BAND_H + SLAT_IN + _c, BAND_H + SLAT_IN + _c + 0.01)])
+sleeve -= prism(ring_in, BAND_H, HOP_H + 1)
 sleeve_asm = sleeve.translate((0, 0, Z0))
 
 # =====================================================================
