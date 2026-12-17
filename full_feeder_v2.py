@@ -360,6 +360,24 @@ sleeve -= prism(ring_in, BAND_H, HOP_H + 1)
 sleeve_asm = sleeve.translate((0, 0, Z0))
 
 # =====================================================================
+# Repair part 07c: extension ring for a hopper printed at the OLD height (HOP_H 200, before the +26 mm).
+# Same wall as the hopper (flush inside and out, hidden by the sleeve), a 6 mm lip that slides 0.15 mm/side
+# into the old hopper's top for alignment + glue (CA or epoxy), 45 deg step inside so it prints lip-up
+# without supports. Its top is at the new HOP_H, so the new sleeve and the lid fit as on a new hopper.
+# =====================================================================
+OLD_HOP_H = 200.0
+EXT_LIP, EXT_CLR, EXT_LIP_T = 6.0, 0.15, 1.6
+_in_r = BODY_R - SLAT_IN - HOP_WALL                  # hopper inner corner radius (18)
+_lip_out = rsq(IN168 - 2 * EXT_CLR, _in_r - EXT_CLR)
+_lip_in = rsq(IN168 - 2 * EXT_CLR - 2 * EXT_LIP_T, _in_r - EXT_CLR - EXT_LIP_T)
+_step = (IN168 - (IN168 - 2 * EXT_CLR - 2 * EXT_LIP_T)) / 2  # how far the lip stands inside the wall (1.75)
+hopper_ext = prism(core_out_slat, OLD_HOP_H, HOP_H) - prism(core_in, OLD_HOP_H - 1, HOP_H + 1)
+hopper_ext += prism(_lip_out, OLD_HOP_H - EXT_LIP, OLD_HOP_H + 0.01) - prism(_lip_in, OLD_HOP_H - EXT_LIP - 1, OLD_HOP_H + 1)
+hopper_ext += Manifold.batch_hull([prism(_lip_out, OLD_HOP_H - 0.01, OLD_HOP_H + 0.01), prism(core_in, OLD_HOP_H + _step, OLD_HOP_H + _step + 0.01)]) \
+    - Manifold.batch_hull([prism(_lip_in, OLD_HOP_H - 0.02, OLD_HOP_H), prism(core_in, OLD_HOP_H + _step, OLD_HOP_H + _step + 0.02)])
+hopper_ext_asm = hopper_ext.translate((0, 0, Z0))
+
+# =====================================================================
 # Lid
 # =====================================================================
 RIB_OUT = skin_out + 2 * (RIB_OFF + RIB_T / 2)
@@ -610,6 +628,7 @@ if __name__ == "__main__":
     export(SM.coupler, "05_servo_coupler", rot=(90, 0, 0))
     export(SM.bracket, "06_servo_bracket", rot=(-90, 0, 0))
     export(hopper, "07_hopper", flip=True)
+    export(hopper_ext, "07c_hopper_extension_ring", flip=True)        # repair part, top rim on the bed, lip up
     export(sleeve, "08_sleeve")                                     # upright, bottom (chamfer end) on the bed
     export(lid, "09_lid", flip=True)
     export(gasket, "09b_lid_seal_TPU")
