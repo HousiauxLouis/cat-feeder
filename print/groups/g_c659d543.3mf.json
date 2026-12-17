@@ -1,0 +1,33 @@
+{
+ "group": true,
+ "title": "02b_housing_roof + 03_shelf + 04_key_shaft + 05_servo_coupler + 06_servo_bracket",
+ "members": [
+  {
+   "name": "02b_housing_roof",
+   "stl": "out_v3/02b_housing_roof.stl",
+   "stl_sha256": "2145c2d0541deab66aca117a7fe9d7f55c04a3b097ef3b1ee6be334c2b7ed6ed"
+  },
+  {
+   "name": "03_shelf",
+   "stl": "out_v3/03_shelf.stl",
+   "stl_sha256": "a38736fb4aed483f579fa005ddaff7b6d82d4ed58a7593b4958c5b1f30ffbf43"
+  },
+  {
+   "name": "04_key_shaft",
+   "stl": "out_v3/04_key_shaft.stl",
+   "stl_sha256": "9d160e7b78738b4edc6ba4ae42eddae5602031e14de67f4e2175f97082e11be9"
+  },
+  {
+   "name": "05_servo_coupler",
+   "stl": "out_v3/05_servo_coupler.stl",
+   "stl_sha256": "010b676cabcfbb9ebc7e92c46b71b9e032f40ba5d60e798a2f97a55d51580b6e"
+  },
+  {
+   "name": "06_servo_bracket",
+   "stl": "out_v3/06_servo_bracket.stl",
+   "stl_sha256": "b35a78c35e4ab76053a8e4bcad145a26e310cb53d36719df6580bbb0b5b1502e"
+  }
+ ],
+ "plates": 1,
+ "created_sha256": "0e14e5cf3f2dcd80afe7222f5d72c550a564c8aacaf062b61683ade9e78566f4"
+}
