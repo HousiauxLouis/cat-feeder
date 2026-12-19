@@ -201,7 +201,40 @@ def scale_plate(zu):
 
 # stand-ins for checks: the bar, the HX711 board, the M4 screws and the lock screw head
 cell = box(CELL_X0, CELL_X0 + CELL_L, -CELL_W / 2, CELL_W / 2, CELL_Z0, CELL_Z0 + CELL_H)
-hx711 = box(HX_X0, HX_X0 + HX_L, HX_Y0, HX_Y0 + HX_W, HX_Z, HX_Z + 4.0)
+# Build 2: Louis' HX711 is an HW-031 board, ~24.8 x 16.2 mm, NO mounting holes (measured on a photo, +-0.5).
+# Part 16b = a cradle screwed onto the 2 existing pan posts (2 x M3 x 8, one hole slotted like the post) and resting
+# on the existing far-end rest. The board drops in components up, sits on two side rails (2.5 mm of room for the
+# solder joints underneath) and is held by two small lips over its long edges; the short edges (pin rows: VCC/SCK/
+# DT/GND toward -x, E+/E-/A-/A+/B-/B+ toward +x) stay open for the wires. Solder the wires straight on the pads.
+HXN_L, HXN_W, HXN_T = 24.8, 16.2, 1.6          # new board (measure it: HXN_* are photo estimates)
+HXC_CLR, HXC_BASE, HXC_ROOM, HXC_WALL = 0.3, 2.0, 2.5, 1.6
+HXC_X0 = -12.0                                  # board's -x edge (clear of the screw heads at x -16.5)
+_bx0, _bx1 = HXC_X0, HXC_X0 + HXN_L
+_by0, _by1 = HX_Y0 + HX_W / 2 - HXN_W / 2, HX_Y0 + HX_W / 2 + HXN_W / 2
+_zb = HX_Z + HXC_BASE + HXC_ROOM                # underside of the board
+_c = HXC_CLR
+hx_cradle = box(HX_X0 - 1.0, HX_X0 + HX_L, HX_Y0, HX_Y0 + HX_W, HX_Z, HX_Z + HXC_BASE)          # plate on posts + rest
+for y0, y1 in ((_by0 - _c - HXC_WALL, _by0 - _c), (_by1 + _c, _by1 + _c + HXC_WALL)):           # side walls
+    hx_cradle += box(_bx0 - _c - 1.2, _bx1 + _c + 1.2, y0, y1, HX_Z + HXC_BASE - 0.01, _zb + HXN_T + 0.6)
+for y0, y1 in ((_by0 - _c, _by0 + 1.2), (_by1 - 1.2, _by1 + _c)):                                # rails under the long edges
+    hx_cradle += box(_bx0 + 1.0, _bx1 - 1.0, y0, y1, HX_Z + HXC_BASE - 0.01, _zb)
+for x0, x1 in ((_bx0 - _c - 1.2, _bx0 - _c), (_bx1 + _c, _bx1 + _c + 1.2)):                     # corner stops (pins clear)
+    for y0, y1 in ((_by0 - _c - 0.01, _by0 + 1.3), (_by1 - 1.3, _by1 + _c + 0.01)):
+        hx_cradle += box(x0, x1, y0, y1, HX_Z + HXC_BASE - 0.01, _zb + HXN_T)
+for sy, yw in ((-1, _by0 - _c), (1, _by1 + _c)):      # snap lips: flat underside on the board, sloped top to snap in
+    xm = (_bx0 + _bx1) / 2
+    zl = _zb + HXN_T + 0.05                              # lip underside, 0.05 over the board top
+    yi = yw - sy * 0.9                                   # lip reaches 0.9 from the wall = 0.6 over the board edge
+    hx_cradle += Manifold.batch_hull([box(xm - 3.5, xm + 3.5, min(yw, yi), max(yw, yi), zl, zl + 0.3),
+                                      box(xm - 3.5, xm + 3.5, min(yw, yw + sy * 0.01), max(yw, yw + sy * 0.01), zl, zl + 1.0)])
+    hx_cradle += box(xm - 3.5, xm + 3.5, min(yw, yw + sy * HXC_WALL), max(yw, yw + sy * HXC_WALL), HX_Z + HXC_BASE, zl + 1.0)
+    # relief slots beside each lip so the wall flexes when the board snaps in
+    for dx in (-4.5, 3.5):
+        hx_cradle -= box(xm + dx, xm + dx + 1.0, min(yw - sy * 0.1, yw + sy * (HXC_WALL + 0.1)), max(yw - sy * 0.1, yw + sy * (HXC_WALL + 0.1)), _zb - 1.0, _zb + HXN_T + 2)
+for k, hy in enumerate(HX_HOLE_Y):                                                               # screw holes (2nd slotted)
+    e = HX_SLOT if k == 1 else 0.0
+    hx_cradle -= Manifold.batch_hull([cyl(HXC_BASE + 2, 1.7, z=HX_Z - 1, x=HX_HOLE_X, y=hy - e), cyl(HXC_BASE + 2, 1.7, z=HX_Z - 1, x=HX_HOLE_X, y=hy + e)])
+hx711 = box(_bx0, _bx1, _by0, _by1, _zb, _zb + HXN_T + 2.0)       # new board + its parts on top
 lock_head = cyl(3.0, 2.9).rotate((0, 90, 0)).translate((-PAN_R_IN, LOCK_YS[0], LOCK_Z)) + cyl(3.0, 2.9).rotate((0, 90, 0)).translate((-PAN_R_IN, LOCK_YS[1], LOCK_Z))
 
 plate = scale_plate(Z_FREE)
@@ -226,5 +259,6 @@ if __name__ == "__main__":
     export(plinth, "10_plinth")
     export(bottom_plate, "10b_plinth_bottom_plate")
     export(pan, "16_scale_pan")
+    export(hx_cradle, "16b_hx711_cradle")                      # flat on the bed, walls up
     export(plate, "17_scale_plate", rot=(180, 0, 0))          # flat top on the bed
     # 17b / 17c bowl rings: obsolete (replaced by plate_cover.py), not exported

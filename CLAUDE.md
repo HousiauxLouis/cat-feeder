@@ -69,7 +69,7 @@ no longer exported.
 ### Current parts
 01 base · 02 shelf_housing · 02b housing_roof (build 2) · 03 shelf · 04 key_shaft · 05 servo_coupler · 06 servo_bracket · 07 hopper ·
 07c hopper_extension_ring (repair: Louis printed a 200 mm hopper from an outdated project; glued on, 6 mm lip, PETG like the hopper) · 08 sleeve (build 2: one piece, closed skin, 64 slats alternating full / 1.5 mm lower, plain rings at both ends — bottom one on the hopper chamfer, flush with the band, top one 8 mm under the lid — wood PLA, wood-grain modifier + 6 mm brim in its Bambu project; build 1 = 08a/08b rings + 64 glued bars) · 09 lid · 09b lid seal (TPU) ·
-10 plinth · 10b plinth_bottom_plate (build 2) · 11 flap (build 1 only; build 2 has none, `FLAP = False` drops the base's hinge lugs) · 16 scale_pan · 17 scale_plate ·
+10 plinth · 10b plinth_bottom_plate (build 2) · 11 flap (build 1 only; build 2 has none, `FLAP = False` drops the base's hinge lugs) · 16 scale_pan · 16b hx711_cradle (build 2) · 17 scale_plate ·
 18 scale_plate_cover (build 2: bowl edge merged, printed upright with supports; 18b ring = build 1 only) · pcb: feeder_pcb_male, feeder_pcb_female. Print orientations: docs/ASSEMBLY.md.
 Changed in build 2 vs build 1: 01, 02 (+ new 02b roof), 07, 08, 10, 16, 17, 18 (18b merged into it) (+ new 10b and PCB; 11 flap dropped); all others identical.
 
@@ -115,7 +115,7 @@ after the LEDC `#if/#endif` block and define functions before use, so no prototy
   Build 2: arch 44 wide, tongue 42, hook block y −21..13, wire hole y 15..18 z 6. Plinth posts end 5 above the floor
   (bottom plate 10b, 4 × round-head M3 into inserts in the post bottoms, heads in pad pockets; notch for tongue/hook).
 - Scale plate PLATE_R 75.5, underside Z_FREE 21.2, top 25.2. Carried **only** by the load cell: fixed end bolted down to a
-  pan pad, free end bolted up to a plate boss (4× M4×10, slots for pitch 9.8–12.6). HX711 on 2 posts (M3×6, one slotted).
+  pan pad, free end bolted up to a plate boss (4× M4×10, slots for pitch 9.8–12.6). HX711 on 2 posts (M3×6, one slotted) in build 1; build 2 uses an HW-031 board (24.8×16.2, no holes, photo estimate HXN_*) in cradle 16b screwed on those posts (M3×8). Load cell build 2: 75.4 mm long, fits the same pad/boss.
 - Cover screw points (former overload-stop wells) build 2: (56,0),(−62,0),(0,±62) — +x moved from 62 so every head is inside the
   bowl edge. Wells Ø6.2×5.4 for the cover pegs, M2 insert hole Ø3.2×4.5 under each well (M2_INS_L 4), Ø2.6 below for the tip.
   Cover: M2 round head, hole Ø2.4, head pocket Ø4.6×2.0; M2×10 (12 fits).

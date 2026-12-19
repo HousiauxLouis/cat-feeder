@@ -17,7 +17,7 @@ EXPLODE = {"hopper": [0, 0, 150], "hopper_ext": [0, 0, 215], "sleeve": [0, 0, 15
            "housing": [0, 0, 40], "roof": [0, 0, 75], "shelf": [0, 0, 40], "key_shaft": [0, 40, 40], "coupler": [0, 70, 40],
            "bracket": [0, 90, 40], "servo": [0, 90, 40], "plinth": [0, 0, -50], "bottom_plate": [0, 0, -110],
            "pan": [110, 0, -60], "plate": [110, 0, -20], "cover": [110, 0, 10], "bowl": [110, 0, 80], "cell": [110, 0, -40],
-           "hx711": [110, -20, -50], "lock_screws": [110, 0, -60], "pcb_cover": [0, 0, -20], "pcb_male": [0, 0, 10],
+           "hx711": [110, -20, -45], "hx_cradle": [110, -20, -55], "lock_screws": [110, 0, -60], "pcb_cover": [0, 0, -20], "pcb_male": [0, 0, 10],
            "copper": [0, 0, -5], "lolin32": [0, 0, 30], "pcb_parts": [0, 0, 40], "holder": [0, 0, 25]}
 XRAY = {"hopper", "sleeve", "lid", "seal"}
 def save(key, m, label, group, kind="print", file=None):
@@ -82,6 +82,7 @@ for ref, comp, xs, yj, body in P.headers:
 save("pcb_parts", tall, "PCB parts + JST headers", "Electronics", kind="hardware")
 save("holder", F.holder_18650, "18650 + holder", "Electronics", kind="hardware")
 save("cell", toF(B.cell), "Load cell 5 kg", "Scale", kind="hardware")
+save("hx_cradle", toF(B.hx_cradle), "HX711 cradle", "Scale", file="16b_hx711_cradle")
 save("hx711", toF(B.hx711), "HX711 board", "Scale", kind="hardware")
 save("lock_screws", toF(B.lock_head), "Tray lock screws", "Scale", kind="hardware")
 save("bowl", toF(PC.bowl), "Bowl", "Scale", kind="hardware")

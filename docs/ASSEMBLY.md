@@ -29,6 +29,7 @@ This is the second feeder. It is the same tilting-shelf feeder as build 1 ([`ASS
 | 10b | plinth_bottom_plate | **new** | Flat, as exported (screw-head pockets on the bed). 2.5 mm plate with a 5 mm pad under each post. |
 | 11 | flap | **removed** | Build 2 has no flap: the base has no hinge lugs or pin hole, the outlet stays open. |
 | 16 | scale_pan | **yes** | Upright, as exported, no supports. New: wider tongue and hook block, 2 lock screws, wire hole moved to y +15, the +x landing pad moved to x 56 (with the cover screw above it). |
+| 16b | hx711_cradle | **new** | Flat, as exported (walls up), no supports, ~2 g. For the HW-031 HX711 (≈ 24.8 × 16.2 mm, no mounting holes): screws onto the pan's 2 HX711 posts with 2 × M3 × 8 (was M3 × 6) and rests on the far-end rest. Drop the board in components up and press: 2 lips clip its long edges. The pin edges stay open: VCC/SCK/DT/GND toward the back (−x), E+/E−/A−/A+/B−/B+ toward the front. Solder the wires straight on the pads (no header pins: no room under the plate for Dupont plugs). |
 | 17 | scale_plate | **yes** | Upside down, as exported. Wider notch for the two lock-screw heads. The 4 cover holes now take **M2 heat inserts** (Ø3.2 × 4.5 at the bottom of each Ø6.2 well); the +x hole moved from x 62 to 56 so it sits inside the bowl edge. |
 | 18 | scale_plate_cover | **yes** | **One part now: the bowl edge (18b) is merged into the cover.** Print upright (skirt on the bed) with supports under the deck and the 4 pegs (tree supports work); the visible top stays clean. Holes for M2 round-head screws: Ø2.4 through, Ø4.6 × 2.0 pocket for the head. |
 | pcb | feeder_pcb_male / feeder_pcb_female | **new** | PETG or ASA. Male: ridges up. Female: as exported (grooves up). |
@@ -46,7 +47,7 @@ The adapter (15) and the ESP32-C3 cradle are no longer used: the PCB screws stra
 | Hopper → shelf module | 2 × M3 heat inserts in the hopper bosses + 2 × M3 × 10 up through the module tabs |
 | Bottom plate → plinth | 4 × M3 heat inserts (bottom of the posts) + 4 × M3 × 8 round head (pan or button head; the heads sit in 6.6 × 2.8 mm pockets) |
 | Scale tray → plinth | **2** × M3 × 16 |
-| Scale | as build 1: 4 × M4 × 10, 2 × M3 × 6 (HX711), cover 4 × M2 heat inserts (in the plate wells) + 4 × M2 × 10 round head (pan or button head; × 12 also fits) |
+| Scale | as build 1: 4 × M4 × 10, 2 × M3 × 8 (HX711 cradle 16b), cover 4 × M2 heat inserts (in the plate wells) + 4 × M2 × 10 round head (pan or button head; × 12 also fits) |
 | Shelf module | M4 pivot bolt, 3 × M3 × 20 (servo bracket), 2 × M2 × 8 (servo), return spring |
 | 18650 holder | 1 × M2 heat insert (pressed into the floor from the top, in the middle of the holder seat) + 1 × M2 screw through the hole in the middle of the holder |
 
