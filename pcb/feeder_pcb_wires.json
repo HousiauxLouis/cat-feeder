@@ -1,0 +1,176 @@
+{
+ "palette": {
+  "red": "#d62728",
+  "black": "#111111",
+  "blue": "#1f77b4",
+  "green": "#2ca02c",
+  "orange": "#ff7f0e",
+  "yellow": "#f2c200",
+  "pink": "#e377c2",
+  "brown": "#8b4513",
+  "white": "#f4f4f4"
+ },
+ "cables": [
+  {
+   "pin": "J2.1",
+   "net": "BAT",
+   "to": "18650 holder",
+   "terminal": "+",
+   "colour": "red",
+   "hex": "#d62728",
+   "gpio": ""
+  },
+  {
+   "pin": "J2.2",
+   "net": "GND",
+   "to": "18650 holder",
+   "terminal": "−",
+   "colour": "black",
+   "hex": "#111111",
+   "gpio": ""
+  },
+  {
+   "pin": "J3.1",
+   "net": "BAT",
+   "to": "LOLIN32 battery pads",
+   "terminal": "+",
+   "colour": "red",
+   "hex": "#d62728",
+   "gpio": ""
+  },
+  {
+   "pin": "J3.2",
+   "net": "GND",
+   "to": "LOLIN32 battery pads",
+   "terminal": "−",
+   "colour": "black",
+   "hex": "#111111",
+   "gpio": ""
+  },
+  {
+   "pin": "J4.1",
+   "net": "SCK",
+   "to": "HX711 board",
+   "terminal": "SCK",
+   "colour": "blue",
+   "hex": "#1f77b4",
+   "gpio": "GPIO17"
+  },
+  {
+   "pin": "J4.2",
+   "net": "GND",
+   "to": "HX711 board",
+   "terminal": "GND",
+   "colour": "black",
+   "hex": "#111111",
+   "gpio": ""
+  },
+  {
+   "pin": "J4.3",
+   "net": "DT",
+   "to": "HX711 board",
+   "terminal": "DT",
+   "colour": "green",
+   "hex": "#2ca02c",
+   "gpio": "GPIO18"
+  },
+  {
+   "pin": "J4.4",
+   "net": "3V3",
+   "to": "HX711 board",
+   "terminal": "VCC",
+   "colour": "orange",
+   "hex": "#ff7f0e",
+   "gpio": ""
+  },
+  {
+   "pin": "J5.1",
+   "net": "BTN",
+   "to": "22 mm button",
+   "terminal": "NO",
+   "colour": "yellow",
+   "hex": "#f2c200",
+   "gpio": "GPIO4"
+  },
+  {
+   "pin": "J5.2",
+   "net": "GND",
+   "to": "22 mm button",
+   "terminal": "C",
+   "colour": "black",
+   "hex": "#111111",
+   "gpio": ""
+  },
+  {
+   "pin": "J5.3",
+   "net": "LEDA",
+   "to": "22 mm button",
+   "terminal": "LED+",
+   "colour": "pink",
+   "hex": "#e377c2",
+   "gpio": "GPIO13 via R1"
+  },
+  {
+   "pin": "J5.4",
+   "net": "GND",
+   "to": "22 mm button",
+   "terminal": "LED−",
+   "colour": "black",
+   "hex": "#111111",
+   "gpio": ""
+  },
+  {
+   "pin": "J1.1",
+   "net": "GND",
+   "to": "Servo plug",
+   "terminal": "−",
+   "colour": "brown",
+   "hex": "#8b4513",
+   "gpio": ""
+  },
+  {
+   "pin": "J1.2",
+   "net": "BAT",
+   "to": "Servo plug",
+   "terminal": "+",
+   "colour": "red",
+   "hex": "#d62728",
+   "gpio": ""
+  },
+  {
+   "pin": "J1.3",
+   "net": "SERVO",
+   "to": "Servo plug",
+   "terminal": "S",
+   "colour": "orange",
+   "hex": "#ff7f0e",
+   "gpio": "GPIO27"
+  }
+ ],
+ "not_on_board": [
+  {
+   "from": "load cell red",
+   "to": "HX711 E+",
+   "colour": "red",
+   "hex": "#d62728"
+  },
+  {
+   "from": "load cell black",
+   "to": "HX711 E−",
+   "colour": "black",
+   "hex": "#111111"
+  },
+  {
+   "from": "load cell white",
+   "to": "HX711 A−",
+   "colour": "white",
+   "hex": "#f4f4f4"
+  },
+  {
+   "from": "load cell green",
+   "to": "HX711 A+",
+   "colour": "green",
+   "hex": "#2ca02c"
+  }
+ ]
+}

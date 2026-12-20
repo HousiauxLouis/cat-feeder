@@ -16,7 +16,7 @@ LOLIN32 Lite pinout read from the silkscreen of Louis' board (photo, components 
 Seen from the cover side with the USB end at the top, both rows keep their side and read bottom-up:
 left column G, 12, 14 ... VP; right column 13, 15 ... 3V.
 """
-import math, os
+import json, math, os
 import numpy as np, trimesh
 from shapely.geometry import LineString, Point, box, Polygon
 from shapely.ops import unary_union, nearest_points
@@ -189,20 +189,24 @@ headers = [
     ("J4", "HX711 board", HX, Y_J, jst_body(HX, Y_J)),
     ("J5", "22 mm button", BT, Y_J, jst_body(BT, Y_J)),
 ]
+# ONE wire palette for every picture and page (padmap, connected views, wiring page via feeder_pcb_wires.json).
+# A cable keeps the same colour everywhere; never recolour wires per theme (outline them instead).
+WIRE = {"red": "#d62728", "black": "#111111", "blue": "#1f77b4", "green": "#2ca02c", "orange": "#ff7f0e",
+        "yellow": "#f2c200", "pink": "#e377c2", "brown": "#8b4513", "white": "#f4f4f4"}
 # connector pin, hole position, net, component, terminal, wire colour, label on the cover
 connections = [
-    ("J2.1", (XJ_P, Y_J2), "BAT", "18650 holder", "+", "#d62728", "+"),
-    ("J2.2", (XJ_G, Y_J2), "GND", "18650 holder", "−", "#111111", "−"),
-    ("J3.1", (XJ_P, Y_J3), "BAT", "LOLIN32 battery pads", "+", "#d62728", "+"),
-    ("J3.2", (XJ_G, Y_J3), "GND", "LOLIN32 battery pads", "−", "#111111", "−"),
-    ("J4.1", (HX[0], Y_J), "SCK", "HX711 board", "SCK", "#1f77b4", "SCK"),
-    ("J4.2", (HX[1], Y_J), "GND", "HX711 board", "GND", "#111111", "GND"),
-    ("J4.3", (HX[2], Y_J), "DT", "HX711 board", "DT", "#2ca02c", "DT"),
-    ("J4.4", (HX[3], Y_J), "3V3", "HX711 board", "VCC", "#ff7f0e", "3V3"),
-    ("J5.1", (BT[0], Y_J), "BTN", "22 mm button", "NO", "#f2c200", "BTN"),
-    ("J5.2", (BT[1], Y_J), "GND", "22 mm button", "C", "#111111", "GND"),
-    ("J5.3", (BT[2], Y_J), "LEDA", "22 mm button", "LED+", "#e377c2", "LED"),
-    ("J5.4", (BT[3], Y_J), "GND", "22 mm button", "LED−", "#111111", "GND"),
+    ("J2.1", (XJ_P, Y_J2), "BAT", "18650 holder", "+", WIRE["red"], "+"),
+    ("J2.2", (XJ_G, Y_J2), "GND", "18650 holder", "−", WIRE["black"], "−"),
+    ("J3.1", (XJ_P, Y_J3), "BAT", "LOLIN32 battery pads", "+", WIRE["red"], "+"),
+    ("J3.2", (XJ_G, Y_J3), "GND", "LOLIN32 battery pads", "−", WIRE["black"], "−"),
+    ("J4.1", (HX[0], Y_J), "SCK", "HX711 board", "SCK", WIRE["blue"], "SCK"),
+    ("J4.2", (HX[1], Y_J), "GND", "HX711 board", "GND", WIRE["black"], "GND"),
+    ("J4.3", (HX[2], Y_J), "DT", "HX711 board", "DT", WIRE["green"], "DT"),
+    ("J4.4", (HX[3], Y_J), "3V3", "HX711 board", "VCC", WIRE["orange"], "3V3"),
+    ("J5.1", (BT[0], Y_J), "BTN", "22 mm button", "NO", WIRE["yellow"], "BTN"),
+    ("J5.2", (BT[1], Y_J), "GND", "22 mm button", "C", WIRE["black"], "GND"),
+    ("J5.3", (BT[2], Y_J), "LEDA", "22 mm button", "LED+", WIRE["pink"], "LED"),
+    ("J5.4", (BT[3], Y_J), "GND", "22 mm button", "LED−", WIRE["black"], "GND"),
 ]
 spares = []
 junctions = [(cx, y0), (cx, Y_SPLIT), (cx, Y_RAIL), (X_G, Y_RAIL), (X_S, py[3]), (X_B, py[5]), (HX[0], py[6]),
@@ -384,8 +388,9 @@ def solid(layers):
 NETCOL = {"GND": "#3a3a3a", "BAT": "#d62728", "3V3": "#ff7f0e"}
 NETNAME = {"BAT": "BAT+ (battery, 3.0-4.2 V)", "LEDA": "LED+ (after R1)"}
 col = lambda n: NETCOL.get(n, "#b87333")
-COLNAME = {"#d62728": "red", "#111111": "black", "#1f77b4": "blue", "#2ca02c": "green", "#ff7f0e": "orange",
-           "#f2c200": "yellow", "#e377c2": "pink/any"}
+COLNAME = {v: k for k, v in WIRE.items()}
+assert len(COLNAME) == len(WIRE), "two wire names share a colour"
+assert all(c[5] in COLNAME for c in connections), "wire colour not in WIRE"
 
 
 if __name__ == "__main__":
@@ -554,7 +559,7 @@ if __name__ == "__main__":
             ax.text(x + 1.0, y + (0.9 if t == "+" else -1.6), pid, fontsize=6, fontweight="bold", ha="left", path_effects=halo, zorder=12)
         ax.text(tx + (-6.0 if tx < 0 else 0.8), ty + 1.0, pid, fontsize=7, fontweight="bold", path_effects=halo, zorder=12)
     order = ["− brown", "+ red", "S orange"]
-    for (lead, tname, wc) in (((J1X[0], Y_J), "− brown", "#8b4513"), ((J1X[1], Y_J), "+ red", "#d62728"), ((J1X[2], Y_J), "S orange", "#ff7f0e")):
+    for (lead, tname, wc) in (((J1X[0], Y_J), "− brown", WIRE["brown"]), ((J1X[1], Y_J), "+ red", WIRE["red"]), ((J1X[2], Y_J), "S orange", WIRE["orange"])):
         tx, ty = srv[tname]
         k = order.index(tname)
         xa = -6.8 - 1.6 * k
@@ -638,7 +643,7 @@ if __name__ == "__main__":
         else:
             ax.text(mx(x) - 1.0, y + (0.9 if t == "+" else -1.6), pid, fontsize=6, fontweight="bold", ha="right", path_effects=halo, zorder=12)
         ax.text(ttx + (-6.0 if ttx < 0 else 0.8), tty + 1.0, pid, fontsize=7, fontweight="bold", path_effects=halo, zorder=12)
-    for (lead, tname, wc) in (((J1X[0], Y_J), "− brown", "#8b4513"), ((J1X[1], Y_J), "+ red", "#d62728"), ((J1X[2], Y_J), "S orange", "#ff7f0e")):
+    for (lead, tname, wc) in (((J1X[0], Y_J), "− brown", WIRE["brown"]), ((J1X[1], Y_J), "+ red", WIRE["red"]), ((J1X[2], Y_J), "S orange", WIRE["orange"])):
         tx, ty = srv_t[tname]
         k = order.index(tname)
         xa = mx(-6.8 - 1.6 * k)
@@ -652,6 +657,16 @@ if __name__ == "__main__":
     ax.set_xlim(mx(W + 72), mx(-50)); ax.set_ylim(-96, H + 8); ax.set_aspect("equal"); ax.axis("off")
     ax.set_title("Feeder PCB (LOLIN32 Lite) – connected view from the TOP (module side up, as installed in the base)", fontsize=11)
     plt.savefig(f"{NAME}_connected_top.png", dpi=240, bbox_inches="tight"); plt.close()
+
+    # ---- the same cable table as JSON, for the wiring page: colours come from WIRE, so pictures and page agree
+    cables = [{"pin": pid, "net": net, "to": comp, "terminal": t, "colour": COLNAME[wc], "hex": wc, "gpio": GPIO.get(net, "")}
+              for pid, pos, net, comp, t, wc, lab in connections]
+    cables += [{"pin": f"J1.{i + 1}", "net": n, "to": "Servo plug", "terminal": t, "colour": c, "hex": WIRE[c], "gpio": GPIO.get(n, "")}
+               for i, (n, t, c) in enumerate([("GND", "−", "brown"), ("BAT", "+", "red"), ("SERVO", "S", "orange")])]
+    loadcell = [{"from": f"load cell {c}", "to": f"HX711 {t}", "colour": c, "hex": WIRE[c]}
+                for c, t in [("red", "E+"), ("black", "E−"), ("white", "A−"), ("green", "A+")]]
+    with open(f"{NAME}_wires.json", "w") as f:
+        json.dump({"palette": WIRE, "cables": cables, "not_on_board": loadcell}, f, indent=1, ensure_ascii=False)
 
     # ---- 1:1 cutting template, A4
     fig = plt.figure(figsize=(210 / 25.4, 297 / 25.4))
