@@ -15,7 +15,7 @@ This file is project memory for Claude Code. Read it fully before touching anyth
 ## Hardware, build 2 (in design, Dec 2026)
 - WEMOS LOLIN32 Lite (USB-C version, JST-PH battery socket on the USB edge, no BOOT button, LED GPIO22 active LOW)
   + one 18650 in a holder in the base. **Servo straight on the battery** (Louis' choice, no boost / no MOSFET).
-  Button LED is red, rated 3–6 V → GPIO13 via R1 68 Ω. Passive piezo BZ1 on GPIO25. Battery divider 100k/100k → GPIO36.
+  Button LED is red, rated 3–6 V → GPIO13 via R1 68 Ω. Passive piezo 22 mm on GPIO25, off-board on J6 (taped in the base). Battery divider 100k/100k → GPIO36.
 - Pins (PCB `pcb/make_pcb.py` and `firmware/feeder_v4` agree): servo 27, button 4, button LED 13, buzzer 25,
   VBAT 36, HX711 DT 18 / SCK 17, HX711 VCC on 3V3.
 - LOLIN32 Lite pin rows read from Louis' photo (components up, antenna up): left VP VN EN 34 35 32 33 25 26 27 14 12 G,
@@ -124,7 +124,8 @@ after the LEDC `#if/#endif` block and define functions before use, so no prototy
   outline = R 83.5 circle + back box minus plinth outline offset +1 mm (follows plinth incl. its r24 corners).
   Bowl seat centred 5.5 mm toward the plinth (rim 2.4 mm from bay wall). Clearances: plinth 1.0, pan 1.2, floor 1.5, flap 9.8.
 - Build-2 PCB rev 3 (diy-pcb skill update): pins/leads BESIDE the copper (tangent, solder bridge), never through it;
-  all off-board cables on JST PH 2.0 headers J2 cell, J3 LOLIN32 battery pads, J4 HX711, J5 button (servo keeps J1 2.54).
+  all off-board cables on JST PH 2.0 headers J2 cell, J3 LOLIN32 battery pads, J4 HX711, J5 button, J6 buzzer (servo keeps J1 2.54).
+  Rev 4: R1 (7.62 mm) and R2/R3 below the module, resistors >= 3 mm from the module outline (MOD_KEEP, asserted).
   49.5×75 mm, cover side down at z 15 on 3 base standoffs (M3 inserts, 3 mm slots: set down ~3 mm from the wall,
   slide back) + a 4th support post (no screw). Board x −86.7..−11.7, y −81.9..−32.4 (2 mm from the housing); the corner near
   the base's rounded corner is cut (CORNER_C/R, asserted in full_feeder_v2). Module sticks out MOD_OH 1.6 into a wall

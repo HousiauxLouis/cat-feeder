@@ -120,6 +120,24 @@
    "gpio": ""
   },
   {
+   "pin": "J6.1",
+   "net": "BUZ",
+   "to": "22 mm piezo buzzer",
+   "terminal": "+",
+   "colour": "red",
+   "hex": "#d62728",
+   "gpio": "GPIO25"
+  },
+  {
+   "pin": "J6.2",
+   "net": "GND",
+   "to": "22 mm piezo buzzer",
+   "terminal": "−",
+   "colour": "black",
+   "hex": "#111111",
+   "gpio": ""
+  },
+  {
    "pin": "J1.1",
    "net": "GND",
    "to": "Servo plug",

@@ -60,13 +60,13 @@ The adapter (15) and the ESP32-C3 cradle are no longer used: the PCB screws stra
 - HX711 board and the 5 kg bar load cell.
 - A 4-pin plug and socket (Dupont or JST-XH) in the HX711 cable, inside the plinth, so the scale tray can come off.
 - Copper tape for the DIY PCB.
-- **JST PH 2.0 mm:** 2 × 2-pin straight headers (B2B-PH-K-S), 2 × 4-pin straight headers (B4B-PH-K-S), and the matching pre-crimped cables (2 × 2-pin, 2 × 4-pin, ~15–20 cm). Pre-crimped cables have no fixed colour order: check each one against the table below before powering up.
+- **JST PH 2.0 mm:** 3 × 2-pin straight headers (B2B-PH-K-S), 2 × 4-pin straight headers (B4B-PH-K-S), and the matching pre-crimped cables (3 × 2-pin, 2 × 4-pin, ~15–20 cm). Pre-crimped cables have no fixed colour order: check each one against the table below before powering up.
 - On-board parts:
   - **J1:** 3-pin header, 2.54 mm (the servo keeps its own plug)
   - **C1:** 1000 µF 10 V electrolytic, 10 mm can, 5 mm lead spacing
   - **R1:** 68 Ω
   - **R2, R3:** 100 kΩ each
-  - **BZ1:** passive piezo buzzer, 12 mm, legs 7.6 mm apart
+- **Passive piezo buzzer, 22 mm, pins 10 mm apart** (off the board, on J6). It doesn't fit on the board: stick it in the base with double-sided tape, e.g. on the floor beside the PCB, and solder the J6 cable to its two pins (no polarity on a passive piezo).
 
 ## Electronics (DIY PCB)
 
@@ -87,7 +87,7 @@ No wire goes through the board. Every pin and lead comes up **beside** its coppe
 | J4 (HX711) | 1 / 2 / 3 / 4 | SCK / GND / DT / 3V3 | HX711 SCK / GND / DT / VCC | 17 / – / 18 / – |
 | J5 (button) | 1 / 2 / 3 / 4 | BTN / GND / LED+ / GND | button NO / C / LED+ / LED− | 4 / – / 13 via R1 / – |
 | J1 (servo) | − + S | GND / BAT+ / SERVO | servo plug brown / red / orange | 27 |
-| BZ1 | | | piezo buzzer | 25 |
+| J6 (buzzer) | 1 / 2 | BUZ / GND | 22 mm piezo buzzer + / − | 25 / – |
 | R2/R3 | | | battery voltage divider | 36 (VP) |
 
 Pin 1 of each JST header is engraved "1" on the cover and drawn as a square in both pictures. The J references are also engraved on the module side of the male plate.
@@ -98,10 +98,10 @@ Pin 1 of each JST header is engraved "1" on the cover and drawn as a square in b
 
 **Building the board:**
 1. Cut the copper strips with the 1:1 template and lay them on the ridges of the male plate, whole: there are no holes to punch. Overlap them at the corners. The GND spine is in two pieces.
-2. From the smooth side of the male plate, push through the LOLIN32 pins, J1, the 4 JST PH headers and the leads of C1, R1–R3 and BZ1. Each one comes up beside its strip. The LOLIN32 goes components up, with the USB-C at the notch end. Bend the wire leads (C1, R1–R3, BZ1) over onto the copper next to their hole.
+2. From the smooth side of the male plate, push through the LOLIN32 pins, J1, the 5 JST PH headers and the leads of C1, R1–R3. Each one comes up beside its strip. The LOLIN32 goes components up, with the USB-C at the notch end. Bend the wire leads (C1, R1–R3) over onto the copper next to their hole.
 3. Press the cover on and screw it down. Solder every pin and lead through its window, heating pin and copper together so the solder bridges the small gap. Then solder the corners.
 4. Check for shorts with a multimeter, especially between the JST pins (2.0 mm apart).
-5. Solder the J3 cable's free end to the LOLIN32's battery pads, and the J2, J4 and J5 cables to the holder, the HX711 lead and the button. Plug the cables in last.
+5. Solder the J3 cable's free end to the LOLIN32's battery pads, and the J2, J4, J5 and J6 cables to the holder, the HX711 lead, the button and the buzzer. Plug the cables in last.
 
 **Check before printing the plates and the base:** compare the pin labels on your board with `feeder_pcb_padmap.png`. Three values come from your photo; measure them, set them at the top of `pcb/make_pcb.py`, and regenerate (PCB first, then the base):
 - `PIN1_FROM_USB_EDGE` (13.1 mm): from the board's USB edge to the centre of the G pin.
