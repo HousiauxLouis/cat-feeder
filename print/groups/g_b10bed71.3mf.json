@@ -5,12 +5,12 @@
   {
    "name": "feeder_pcb_female",
    "stl": "pcb/feeder_pcb_female.stl",
-   "stl_sha256": "a5f5a49937f37693de5af749894811eabf82acf6d15bbd59b6895cbd322f83ed"
+   "stl_sha256": "5deb750fa39ed3e1175e68f141a57357f6092234ecde8a2ee509c340ca740702"
   },
   {
    "name": "feeder_pcb_male",
    "stl": "pcb/feeder_pcb_male.stl",
-   "stl_sha256": "f3266000ff124ba60f91fc6e3c2545ce04d0f1eecfd40690b81367879f7272fa"
+   "stl_sha256": "66e1c1ba694e850a869e1688c71ead78df8070d1acfbd9a9d85774f7ce07c2fe"
   }
  ],
  "plates": 1,
