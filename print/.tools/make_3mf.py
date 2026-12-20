@@ -52,6 +52,37 @@ def read_stl(path):
     return verts, faces
 
 
+def _sig(v, ntri):
+    """Shape fingerprint that ignores where the mesh sits: triangle count + mean squared distance to the centroid."""
+    n = len(v); c = [sum(p[i] for p in v) / n for i in range(3)]
+    return (ntri, sum((p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2 for p in v) / n)
+
+
+def stl_sig(stl):
+    v, f = read_stl(stl)
+    return _sig(v, len(f))
+
+
+def project_sigs(out):
+    """Fingerprints of every mesh inside a 3MF (normal parts and modifiers)."""
+    import re
+    z = zipfile.ZipFile(out); sigs = []
+    for n in z.namelist():
+        if n.endswith(".model"):
+            for mesh in re.findall(r"<mesh>(.*?)</mesh>", z.read(n).decode(), flags=re.S):
+                v = [tuple(map(float, a)) for a in re.findall(r'<vertex x="([-\d.e]+)" y="([-\d.e]+)" z="([-\d.e]+)"', mesh)]
+                if v:
+                    sigs.append(_sig(v, mesh.count("<triangle ")))
+    return sigs
+
+
+def has_shape(out, stl, sigs=None):
+    """True when the project really contains the STL's current shape. Catches a project saved in Bambu Studio
+    while it still had the OLD shape open after a rebuild had put the new one in (the sidecar can't see that)."""
+    a = stl_sig(stl)
+    return any(b[0] == a[0] and abs(b[1] - a[1]) <= 1e-4 * a[1] + 0.01 for b in (sigs if sigs is not None else project_sigs(out)))
+
+
 def _uuid(kind, n):
     return f"{n:08x}-{kind:04x}-4c03-9d28-80fed5dfa1dc"
 
@@ -125,6 +156,8 @@ def status(stl, out):
         return "custom"                                  # a project saved by hand, no sidecar
     custom = sha256(out) != side.get("created_sha256")
     changed = os.path.exists(stl) and sha256(stl) != side.get("stl_sha256")
+    if custom and not changed and os.path.exists(stl) and not has_shape(out, stl):
+        changed = True                                   # saved over the new shape with an old one
     return ("outdated" if changed else "custom") if custom else ("stale" if changed else "default")
 
 def replace_mesh(out, stl):
@@ -302,6 +335,9 @@ def group_status(out):
     side = json.load(open(out + ".json"))
     custom = sha256(out) != side.get("created_sha256")
     changed = any((not os.path.exists(m["stl"])) or sha256(m["stl"]) != m["stl_sha256"] for m in side["members"])
+    if custom and not changed:
+        sigs = project_sigs(out)
+        changed = not all(has_shape(out, m["stl"], sigs) for m in side["members"])   # an old shape saved back
     return ("outdated" if changed else "custom") if custom else ("stale" if changed else "default")
 
 
