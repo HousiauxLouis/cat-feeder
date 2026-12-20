@@ -4,8 +4,8 @@ Two 3D-printed plates clamp copper tape (diy-pcb rules, rev 3):
   - every pin / lead hole goes through the male base BESIDE its strip (tangent), never through the copper;
     ridges and copper stay whole and a solder bridge joins pin and copper in the cover window
   - every off-board cable plugs into a JST PH header (2.0 mm) on the module side; no wire goes through the plates
-  on-board : LOLIN32 Lite (U1), servo header J1 (2.54, servo plug kept), C1, R1, R2/R3 (rev 4: buzzer off-board on J6)
-  JST PH   : J2 18650 holder, J3 LOLIN32 battery pads (JST socket removed), J4 HX711, J5 22 mm button, J6 buzzer
+  on-board : LOLIN32 Lite (U1), servo header J1 (2.54, servo plug kept), C1, R1, R2/R3, BZ1 22 mm (rev 5: on a tab past the rail)
+  JST PH   : J2 18650 holder, J3 LOLIN32 battery pads (JST socket removed), J4 HX711, J5 22 mm button
 Generates (run inside pcb/): feeder_pcb_male.stl, feeder_pcb_female.stl, feeder_pcb_padmap.png,
 feeder_pcb_connected.png, feeder_pcb_cut_template.pdf. Importing this file only builds the 2D geometry
 (full_feeder_v2.py imports it to place the board's standoffs in the base).
@@ -65,6 +65,7 @@ USB_OH = 0.5                 # USB-C receptacle face past the module's PCB edge 
 CORNER_C, CORNER_R = (33.6, 54.3), 20.4
 # on-board parts
 CAP_SPACING, CAP_D = 5.0, 10.0      # C1 1000 uF 10 mm can (470 uF 8 mm also fits)
+BZ_SPACING, BZ_D = 10.0, 22.0       # BZ1 passive piezo 22 mm, pins 10 mm apart: on a tab past the rail end (rev 5)
 MOD_KEEP = 3.0                      # resistors (body + lead holes) at least this far from the module outline (C1: 2.5)
 RES_L, RES_D = 6.5, 2.5             # 1/4 W axial resistor body
 JST_DEPTH, JST_NEAR = 4.5, 1.7      # JST PH B*B-PH-K-S body: 4.5 deep, pin row 1.7 from one face (2.8 from the other)
@@ -116,8 +117,14 @@ R2V, R2B = (X_VR, Y_V2), (X_CP, Y_V2)             # R2: BAT strip -> VSENSE stri
 C1_C = (5.06, 29.0)                               # C1 lies diagonally: + on the BAT strip, - on the GND strip
 _dy = math.sqrt(CAP_SPACING ** 2 - (X_CP - X_CG) ** 2) / 2
 C1P, C1M = (X_CP, C1_C[1] + _dy), (X_CG, C1_C[1] - _dy)
-X_B = 19.0                                        # BUZ channel -> J6 (2-pin JST, 22 mm buzzer off the board)
-BZ6 = [X_B, X_B + JST_P]                          # J6: BUZ, GND
+X_B = 19.0                                        # BUZ channel: down through a gap in the rail to the buzzer tab
+Y_BZ = -4.0                                       # BZ1 lead row, on the tab below the board's original edge
+BZB, BZG = (X_B, Y_BZ), (X_B + BZ_SPACING, Y_BZ)  # BUZ lead (end of the BUZ strip), GND lead (end of a spine branch)
+BZ_C = ((BZB[0] + BZG[0]) / 2, Y_BZ)              # body centre (pins symmetric about it)
+Y_BS = 24.0                                       # the BUZ strip is two pieces (longer than the tape), joined here
+X_RL, X_RR = 6.5, 22.5                            # rail split: left piece (left GND strip + J1 -) | gap for BUZ | right piece
+Y_GS = 50.0                                       # left GND strip in two pieces, joined here
+TAB = box(BZ_C[0] - 12.0, Y_BZ - 11.5, BZ_C[0] + 12.0, 3.0).buffer(-3).buffer(3)      # buzzer tab outline
 # right side: J4 HX711 (SCK GND DT 3V3), J5 button (BTN GND LED+ GND)
 HX = [xR - side(W_SIG, JST_HOLE) - 3 * JST_P + JST_P * i for i in range(4)]   # 29.23 .. 35.23 (pin 4 beside the 3V3 strip)
 BT = [40.2 + JST_P * i for i in range(4)]
@@ -127,17 +134,19 @@ Y_R1T = Y_R1B + 7.62
 P_ = lambda n: pin[n]
 routes = {
     "GND":   [(end_at(P_("GND"), PIN_HOLE, (cx, y0), W_ADJ), (cx, y0), W_ADJ),                # module G pin -> spine
-              ((cx, y0), (cx, Y_SPLIT), W_GND), ((cx, Y_SPLIT), (cx, Y_RAIL), W_GND),          # spine, 2 pieces
-              ((2.7, Y_RAIL), (W - 2.7, Y_RAIL), W_GND),                                     # rail
-              ((X_G, Y_RAIL), (X_G, Y_J2 + 1.2), W_ADJ)]                                     # left GND strip
+              ((cx, y0), (cx, Y_SPLIT), W_GND), ((cx, Y_SPLIT), (cx, Y_BZ), W_GND),            # spine, 2 pieces, down to the tab
+              ((cx, Y_BZ), end_at(BZG, LEAD_HOLE, (cx, Y_BZ), W_ADJ), W_ADJ),                  # -> BZ1 GND lead
+              ((2.7, Y_RAIL), (X_RL, Y_RAIL), W_GND), ((X_RR, Y_RAIL), (W - 2.7, Y_RAIL), W_GND),  # rail, split for BUZ
+              ((X_G, Y_RAIL), (X_G, Y_GS), W_ADJ), ((X_G, Y_GS), (X_G, y0), W_ADJ),            # left GND strip, 2 pieces
+              ((X_G, y0), end_at(P_("GND"), PIN_HOLE, (X_G, y0), W_ADJ), W_ADJ)]               # ... to the G pin (rail is split)
              + [((x, Y_RAIL), end_at((x, Y_J), d, (x, Y_RAIL), W_ADJ), W_ADJ)                # stubs up to the GND pins
-                for x, d in ((J1X[0], PIN_HOLE), (BZ6[1], JST_HOLE), (HX[1], JST_HOLE), (BT[1], JST_HOLE), (BT[3], JST_HOLE))],
+                for x, d in ((J1X[0], PIN_HOLE), (HX[1], JST_HOLE), (BT[1], JST_HOLE), (BT[3], JST_HOLE))],
     "BAT":   [((X_P, Y_J2 + 1.2), end_at((X_P, Y_J), PIN_HOLE, (X_P, Y_J2), W_ADJ), W_ADJ)],
     "SERVO": [(end_at(P_("IO27"), PIN_HOLE, (X_S, py[3]), W_SIG), (X_S, py[3]), W_SIG),
               ((X_S, py[3]), end_at((X_S, Y_J), PIN_HOLE, (X_S, py[3]), W_ADJ), W_ADJ)],
     "VSENSE": [(end_at(P_("IO36"), PIN_HOLE, (xL, 0), W_SIG), end_at(R3V, LEAD_HOLE, P_("IO36"), W_SIG), W_SIG)],
     "BUZ":   [(end_at(P_("IO25"), PIN_HOLE, (X_B, py[5]), W_SIG), (X_B, py[5]), W_SIG),
-              ((X_B, py[5]), end_at((X_B, Y_J), JST_HOLE, (X_B, py[5]), W_JST), W_JST)],
+              ((X_B, py[5]), (X_B, Y_BS), W_SIG), ((X_B, Y_BS), end_at(BZB, LEAD_HOLE, (X_B, Y_BS), W_SIG), W_SIG)],
     "SCK":   [(end_at(P_("IO17"), PIN_HOLE, (HX[0], py[6]), W_SIG), (HX[0], py[6]), W_SIG),
               ((HX[0], py[6]), end_at((HX[0], Y_J), JST_HOLE, (HX[0], py[6]), W_JST), W_JST)],
     "DT":    [(end_at(P_("IO18"), PIN_HOLE, (HX[2], py[8]), W_SIG), (HX[2], py[8]), W_SIG),
@@ -173,6 +182,8 @@ parts = [
     ("R1", "68 ohm 1/4 W", [((BT[2], Y_R1T), "LED", ""), ((BT[2], Y_R1B), "LEDA", "")],
      res_body((BT[2], Y_R1T), (BT[2], Y_R1B)), LEAD_HOLE, "7.62 mm"),
     ("R2", "100 k 1/4 W", [(R2B, "BAT", ""), (R2V, "VSENSE", "")], res_body(R2B, R2V), LEAD_HOLE, f"{R2V[0] - R2B[0]:.2f} mm"),
+    ("BZ1", "passive piezo buzzer 22 mm", [(BZB, "BUZ", "+"), (BZG, "GND", "-")],
+     Point(BZ_C).buffer(BZ_D / 2), LEAD_HOLE, "10 mm"),
     ("R3", "100 k 1/4 W", [(R3V, "VSENSE", ""), (R3G, "GND", "")], res_body(R3V, R3G), LEAD_HOLE, f"{R3V[0] - R3G[0]:.2f} mm"),
 ]
 
@@ -188,7 +199,6 @@ headers = [
     ("J3", "LOLIN32 battery pads", [XJ_P, XJ_G], Y_J3, jst_body([XJ_P, XJ_G], Y_J3)),
     ("J4", "HX711 board", HX, Y_J, jst_body(HX, Y_J)),
     ("J5", "22 mm button", BT, Y_J, jst_body(BT, Y_J)),
-    ("J6", "22 mm piezo buzzer", BZ6, Y_J, jst_body(BZ6, Y_J)),
 ]
 # ONE wire palette for every picture and page (padmap, connected views, wiring page via feeder_pcb_wires.json).
 # A cable keeps the same colour everywhere; never recolour wires per theme (outline them instead).
@@ -208,11 +218,9 @@ connections = [
     ("J5.2", (BT[1], Y_J), "GND", "22 mm button", "C", WIRE["black"], "GND"),
     ("J5.3", (BT[2], Y_J), "LEDA", "22 mm button", "LED+", WIRE["pink"], "LED"),
     ("J5.4", (BT[3], Y_J), "GND", "22 mm button", "LED−", WIRE["black"], "GND"),
-    ("J6.1", (BZ6[0], Y_J), "BUZ", "22 mm piezo buzzer", "+", WIRE["red"], "BZ"),
-    ("J6.2", (BZ6[1], Y_J), "GND", "22 mm piezo buzzer", "−", WIRE["black"], "GND"),
 ]
 spares = []
-junctions = [(cx, y0), (cx, Y_SPLIT), (cx, Y_RAIL), (X_G, Y_RAIL), (X_S, py[3]), (X_B, py[5]), (HX[0], py[6]),
+junctions = [(cx, y0), (cx, Y_SPLIT), (cx, Y_RAIL), (X_G, Y_RAIL), (X_B, Y_BS), (cx, Y_BZ), (X_G, Y_GS), (X_G, y0), (X_S, py[3]), (X_B, py[5]), (HX[0], py[6]),
              (HX[2], py[8]), (BT[0], py[4]), (BT[2], y0), (J1X[0], Y_RAIL), (HX[1], Y_RAIL), (BT[1], Y_RAIL), (BT[3], Y_RAIL)]
 
 # ---------------- holes and windows ----------------
@@ -247,7 +255,7 @@ unused = [n for n in pin if n not in USE]
 cover_holes = unary_union([m3] + [Point(pin[n]).buffer(UNUSED_HOLE / 2) for n in unused])
 
 USB_X = cx + USB_DX
-outline = box(0, 0, W, H).buffer(-3).buffer(3) - rect(USB_X, H, 12.0, 2 * 2.7)        # rounded corners, USB notch
+outline = unary_union([box(0, 0, W, H).buffer(-3).buffer(3), TAB]) - rect(USB_X, H, 12.0, 2 * 2.7)   # rounded corners, buzzer tab, USB notch
 _far = Point(CORNER_C).buffer(CORNER_R, 128)
 outline = outline - (box(CORNER_C[0], CORNER_C[1], W + 1, H + 1) - _far)                 # corner cut (base's rounded corner)
 module_outline = box(cx - MOD_W / 2, H + MOD_OH - MOD_L, cx + MOD_W / 2, H + MOD_OH)
@@ -280,13 +288,12 @@ label_list = [("J2 CELL", 5.0, Y_J2 + 3.4, 0, 1.4), ("J3 ESP", 5.0, Y_J3 + 3.4, 
               ("J4 HX711", (HX[0] + HX[3]) / 2, Y_J + 5.9, 0, 1.5), ("J5 BTN", (BT[0] + BT[3]) / 2, Y_J + 5.9, 0, 1.5),
               ("1", HX[0] - 1.5, Y_J - 1.9, 0, 1.3), ("1", BT[0] - 1.5, Y_J - 1.9, 0, 1.3),
               ("C1", 1.6, C1_C[1] + 3.6, 90, 1.4), ("R2", 10.9, Y_V2 + 2.3, 0, 1.4), ("R3", 9.1, Y_V + 2.1, 0, 1.4),
-              ("J6 BZ", (BZ6[0] + BZ6[1]) / 2, Y_J + 5.9, 0, 1.5), ("1", BZ6[0] - 1.5, Y_J - 1.9, 0, 1.3),
-              ("R1", BT[2] + 2.4, (Y_R1T + Y_R1B) / 2, 90, 1.5), ("GND", 22.0, 4.6, 0, 1.8)]
+              ("BZ1", BZ_C[0], Y_BZ - 4.5, 0, 1.6), ("R1", BT[2] + 2.4, (Y_R1T + Y_R1B) / 2, 90, 1.5), ("GND", 31.0, 6.4, 0, 1.6)]
 labels = unary_union([text(s, x, y, r, c) for s, x, y, r, c in label_list])
 labels = labels.intersection(outline.buffer(-1.0)) - windows.buffer(0.4) - cover_holes.buffer(0.4)
 # male plate (outer face, module side): J references next to each header, mirrored so they read from that side
 male_label_list = [("J2", 10.3, Y_J2 + 1.0), ("J3", 10.3, Y_J3 + 1.0), ("J1", J1X[1], Y_J + 3.0),
-                   ("J4", (HX[0] + HX[3]) / 2, Y_J + 4.6), ("J5", (BT[0] + BT[3]) / 2, Y_J + 4.6), ("J6", (BZ6[0] + BZ6[1]) / 2, Y_J + 4.6)]
+                   ("J4", (HX[0] + HX[3]) / 2, Y_J + 4.6), ("J5", (BT[0] + BT[3]) / 2, Y_J + 4.6), ("BZ1", BZ_C[0], Y_BZ + 5.0)]
 male_labels = unary_union([text(s, x, y, 0, 1.6, mirror=True) for s, x, y in male_label_list])
 male_labels = male_labels.intersection(outline.buffer(-1.0)) - male_holes.buffer(0.5)
 
@@ -343,6 +350,8 @@ for i, (ref, body) in enumerate(bodies):
 for ref, val, leads, body, d, _ in parts:
     if ref == "C1":
         assert abs(math.dist(leads[0][0], leads[1][0]) - CAP_SPACING) < 1e-6
+    if ref == "BZ1":
+        assert abs(math.dist(leads[0][0], leads[1][0]) - BZ_SPACING) < 1e-6
     if ref[0] in "RC":                       # keep parts away from the module (it sits right beside them)
         keep = 2.5 if ref == "C1" else MOD_KEEP
         assert body.distance(module_outline) >= keep - 1e-6, (ref, "too close to the module", body.distance(module_outline))
@@ -366,7 +375,7 @@ for n, segs in routes.items():
         pieces.append((n, w, L))
         assert L <= TAPE_W, (n, L)
         tot += math.dist(a, b)
-    if n != "GND":
+    if n not in ("GND", "BUZ"):              # these two are cut in pieces joined under a window
         assert tot + segs[0][2] <= TAPE_W, (n, tot)
 
 # ---------------- meshes ----------------
@@ -458,11 +467,11 @@ if __name__ == "__main__":
         tags = {"J1": (J1X[1], Y_RAIL - 3.0, "J1 servo − + S", "center"),
                 "C1": (C1_C[0], C1_C[1] - 2.6, "C1\n1000µF", "center"),
                 "R2": ((R2B[0] + R2V[0]) / 2, Y_V2 + 2.4, "R2 100k", "center"), "R3": ((R3G[0] + R3V[0]) / 2, Y_V + 2.0, "R3 100k", "center"),
-                "R1": (BT[2] + 2.0, (Y_R1T + Y_R1B) / 2, "R1\n68Ω", "left")}
+                "R1": (BT[2] + 2.0, (Y_R1T + Y_R1B) / 2, "R1\n68Ω", "left"), "BZ1": (BZ_C[0], Y_BZ + 4.5, "BZ1 piezo 22 mm", "center")}
         for ref, (x, y, t, ha) in tags.items():
             ax.text(x, y, t, ha=ha, va="center", fontsize=fs, color=PURPLE, fontweight="bold", path_effects=halo, zorder=11)
         ax.text(C1P[0] + 0.8, C1P[1] + 0.6, "+", fontsize=10, color="#d62728", fontweight="bold", path_effects=halo, zorder=11)
-        short = {"J2": "J2 cell", "J3": "J3 ESP bat", "J4": "J4 HX711", "J5": "J5 button", "J6": "J6 buzzer"}
+        short = {"J2": "J2 cell", "J3": "J3 ESP bat", "J4": "J4 HX711", "J5": "J5 button"}
         for ref, comp, xs, y, body in headers:
             b = body.bounds
             ax.text((b[0] + b[2]) / 2, b[3] + 0.8, short[ref], ha="center", va="center",
@@ -515,7 +524,7 @@ if __name__ == "__main__":
     board(ax, faint=True)
     part_tags(ax, small=True)
     ax.text(cx, H - 30, "LOLIN32 Lite\nplugs in from the other side\n(not wires: header pins)", ha="center", va="center", fontsize=8, color="#1565c0", path_effects=halo, zorder=11)
-    ax.text(cx + 10, -26.5, "On-board parts (purple) are soldered directly. JST PH headers (teal) are soldered the same way; the cables plug in on the module side.",
+    ax.text(cx + 10, -36.5, "On-board parts (purple) are soldered directly. JST PH headers (teal) are soldered the same way; the cables plug in on the module side.",
             ha="center", fontsize=7.5, color=PURPLE)
 
     def comp_box(x, y, w, h, title, terms, side):
@@ -538,14 +547,13 @@ if __name__ == "__main__":
     ax.add_patch(Rectangle((BX + 30, 12.0), 18, 18, fc="#f0f0f0", ec="#999", lw=0.8, zorder=3))
     ax.text(BX + 39, 21.0, "Load cell\n4 wires to the\nHX711, not\non this board", ha="center", va="center", fontsize=7, color="#777")
     ax.plot([BX + 22, BX + 30], [21, 21], color="#999", lw=2.5, zorder=2)
-    bz = comp_box(-46, -15.0, 20, 8.0, "22 mm piezo buzzer (J6)\n(off the board)", ["+", "−"], "right")
-    term = {"18650 holder": holder, "LOLIN32 battery pads": esp, "HX711 board": hx, "22 mm button": btn, "22 mm piezo buzzer": bz}
+    term = {"18650 holder": holder, "LOLIN32 battery pads": esp, "HX711 board": hx, "22 mm button": btn}
     right = sorted([c for c in connections if c[1][0] > cx], key=lambda c: c[1][0])
     routes_draw = {}
     for r, c in enumerate(right):                     # leftmost pin: lowest lane, innermost terminal -> no crossings
         pid, (x, y) = c[0], c[1]
         tx, ty = term[c[3]][c[4]]
-        yl, xl = -6.0 - 1.6 * (len(right) - 1 - r), BX - 3.0 - 1.0 * r
+        yl, xl = -19.0 - 1.6 * (len(right) - 1 - r), BX - 3.0 - 1.0 * r
         routes_draw[pid] = ([x, x, xl, xl, tx], [y, yl, yl, ty, ty])
     # left side: each pair leaves to the left above (+) and below (−) its row
     lane = {"J2.1": -2.0, "J2.2": -4.0, "J3.1": -6.0, "J3.2": -8.0}
@@ -555,10 +563,6 @@ if __name__ == "__main__":
         tx, ty = term[comp][t]
         ye = y + (1.3 if t == "+" else -1.3)
         routes_draw[pid] = ([x, x, lane[pid], lane[pid], tx], [y, ye, ye, ty, ty])
-    for pid, yl, xl in (("J6.1", -2.0, -9.6), ("J6.2", -3.6, -8.0)):   # buzzer: down under the board, then left
-        (x, y), t = [(c[1], c[4]) for c in connections if c[0] == pid][0]
-        tx, ty = bz[t]
-        routes_draw[pid] = ([x, x, xl, xl, tx], [y, yl, yl, ty, ty])
     for pid, (x, y), net, comp, t, wc, lab in connections:
         px, py_ = routes_draw[pid]
         tx, ty = px[-1], py_[-1]
@@ -585,10 +589,10 @@ if __name__ == "__main__":
         f"  {ref:3s} {val:34s} " + " / ".join(f"{NETNAME.get(n, n)}{('(' + m + ')') if m and m not in ('S',) else ''}" for _, n, m in leads)
         for ref, val, leads, _, _, _ in parts)
     tbl += "\n  U1  WEMOS LOLIN32 Lite                  USB-C at the notch end, 1.6 mm past the edge"
-    tbl += "\n\nJST PH (2.0 mm): 3 × 2-pin (J2, J3, J6) + 2 × 4-pin (J4, J5) straight headers B2B-PH-K-S / B4B-PH-K-S + matching cables."
+    tbl += "\n\nJST PH (2.0 mm): 2 × 2-pin (J2, J3) + 2 × 4-pin (J4, J5) straight headers B2B-PH-K-S / B4B-PH-K-S + matching cables."
     tbl += "\nPre-crimped cables have no fixed colour order: check each one against this table before powering up."
-    ax.text(-46, -30, tbl, fontsize=7.4, family="monospace", va="top")
-    ax.set_xlim(-50, W + 72); ax.set_ylim(-96, H + 8); ax.set_aspect("equal"); ax.axis("off")
+    ax.text(-46, -40, tbl, fontsize=7.4, family="monospace", va="top")
+    ax.set_xlim(-50, W + 72); ax.set_ylim(-106, H + 8); ax.set_aspect("equal"); ax.axis("off")
     ax.set_title("Feeder PCB (LOLIN32 Lite) – connected view, cover side up: what plugs into each connector", fontsize=11)
     plt.savefig(f"{NAME}_connected.png", dpi=240, bbox_inches="tight"); plt.close()
 
@@ -613,11 +617,11 @@ if __name__ == "__main__":
             continue                                    # labelled below ("J1 servo S + -")
         c = body.centroid
         ax.text(mx(c.x), c.y, f"{ref}\n{val.split()[0]}", ha="center", va="center", fontsize=6.5, color=PURPLE, fontweight="bold", path_effects=halo, zorder=11)
-    short = {"J2": "J2 cell", "J3": "J3 ESP bat", "J4": "J4 HX711", "J5": "J5 button", "J6": "J6 buzzer"}
+    short = {"J2": "J2 cell", "J3": "J3 ESP bat", "J4": "J4 HX711", "J5": "J5 button"}
     for ref, comp, xs, y, body in headers:
         draw_geom(ax, MX(body), fc="#d7efe9", ec=TEAL, lw=1.1, zorder=7)
         b = MX(body).bounds
-        if ref in ("J4", "J5", "J6"):                         # pin ids stand above these: name below the socket
+        if ref in ("J4", "J5"):                         # pin ids stand above these: name below the socket
             ax.text((b[0] + b[2]) / 2, b[1] - 1.0, short[ref], ha="center", va="top", fontsize=6.5, color=TEAL, fontweight="bold", path_effects=halo, zorder=11)
     ax.text(mx(J1X[1]), Y_RAIL - 3.0, "J1 servo  S + −", ha="center", va="center", fontsize=6.5, color=PURPLE, fontweight="bold", path_effects=halo, zorder=11)
 
@@ -640,8 +644,7 @@ if __name__ == "__main__":
     ax.add_patch(Rectangle((mx(BX + 48), 12.0), 18, 18, fc="#f0f0f0", ec="#999", lw=0.8, zorder=3))
     ax.text(mx(BX + 39), 21.0, "Load cell\n4 wires to the\nHX711, not\non this board", ha="center", va="center", fontsize=7, color="#777")
     ax.plot([mx(BX + 22), mx(BX + 30)], [21, 21], color="#999", lw=2.5, zorder=2)
-    bz_t = comp_box_t(mx(-26), -15.0, 20, 8.0, "22 mm piezo buzzer (J6)\n(off the board)", ["+", "−"], "left")
-    term_t = {"18650 holder": holder_t, "LOLIN32 battery pads": esp_t, "HX711 board": hx_t, "22 mm button": btn_t, "22 mm piezo buzzer": bz_t}
+    term_t = {"18650 holder": holder_t, "LOLIN32 battery pads": esp_t, "HX711 board": hx_t, "22 mm button": btn_t}
     for pid, (x, y), net, comp, t, wc, lab in connections:
         px, py_ = routes_draw[pid]
         px = [mx(v) for v in px]
@@ -663,10 +666,10 @@ if __name__ == "__main__":
         ax.plot([tx, xa, xa, mx(lead[0]), mx(lead[0])], [ty, ty, ya, ya, lead[1]], color=wc, lw=1.6, zorder=8, ls=(0, (4, 1.5)),
                 path_effects=[pe.withStroke(linewidth=2.8, foreground="white")])
     ax.text(mx(-36), 7.5, "plug pushes straight onto J1\n(dashed: plug pin → header pin)", ha="center", va="top", fontsize=7, color="#444")
-    ax.text(mx(cx) - 10, -26.5, "Seen from the module side: LOLIN32, part bodies (purple) and JST sockets (teal) face you; the copper is hidden between the plates.",
+    ax.text(mx(cx) - 10, -36.5, "Seen from the module side: LOLIN32, part bodies (purple) and JST sockets (teal) face you; the copper is hidden between the plates.",
             ha="center", fontsize=7.5, color=PURPLE)
-    ax.text(mx(W + 72), -30, tbl, fontsize=7.4, family="monospace", va="top")
-    ax.set_xlim(mx(W + 72), mx(-50)); ax.set_ylim(-96, H + 8); ax.set_aspect("equal"); ax.axis("off")
+    ax.text(mx(W + 72), -40, tbl, fontsize=7.4, family="monospace", va="top")
+    ax.set_xlim(mx(W + 72), mx(-50)); ax.set_ylim(-106, H + 8); ax.set_aspect("equal"); ax.axis("off")
     ax.set_title("Feeder PCB (LOLIN32 Lite) – connected view from the TOP (module side up, as installed in the base)", fontsize=11)
     plt.savefig(f"{NAME}_connected_top.png", dpi=240, bbox_inches="tight"); plt.close()
 

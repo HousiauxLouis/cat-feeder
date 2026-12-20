@@ -34,9 +34,9 @@ for pos in list(P.pin.values()) + [l[0] for pt in P.parts for l in pt[2]] + [c[1
     x, y = F.b2f(*pos)
     p = cyl(2.6, 1.0, z=F.PCB_Z - 2.6, x=x, y=y)
     pins = p if pins is None else pins + p
-tall = None                                       # bodies on the module side: C1 can 20 mm, buzzer 9 mm, servo plug on J1 22 mm
+tall = None                                       # bodies on the module side: C1 can 20 mm, 22 mm buzzer 12 mm (guess), servo plug on J1 22 mm
 for ref, _, leads, body, _, _ in P.parts:
-    h = {"C1": 20.0, "BZ1": 9.0, "J1": 22.0}.get(ref, 3.0)
+    h = {"C1": 20.0, "BZ1": 12.0, "J1": 22.0}.get(ref, 3.0)
     c = body.centroid
     x, y = F.b2f(c.x, c.y)
     bx0, by0, bx1, by1 = body.bounds

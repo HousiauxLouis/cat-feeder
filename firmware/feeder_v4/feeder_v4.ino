@@ -27,7 +27,7 @@
   Wiring (DIY PCB, see pcb/feeder_pcb_connected.png)
     servo S -> GPIO 27, servo + -> battery +, servo - -> GND (C1 1000 uF across + and - on the PCB)
     button switch: GPIO 4 and GND          button red LED: GPIO 13 -> R1 68 ohm -> LED+, LED- -> GND
-    piezo buzzer (22 mm, J6): GPIO 25 and GND      battery: R2 100k from battery + to GPIO 36, R3 100k to GND
+    piezo buzzer BZ1 (22 mm): GPIO 25 and GND      battery: R2 100k from battery + to GPIO 36, R3 100k to GND
     HX711: VCC -> 3V3, GND, DT -> GPIO 18, SCK -> GPIO 17
     Load cell -> HX711: red E+, black E-, white A-, green A+ (weight goes DOWN when you add kibble: swap white/green)
 
@@ -46,7 +46,7 @@
 const int SERVO_PIN       = 27;   // servo signal
 const int SIDE_BUTTON_PIN = 4;    // 22 mm side button, between GPIO 4 and GND (LOW when pressed)
 const int BTN_LED_PIN     = 13;   // red LED in the button (HIGH = on), through R1
-const int BUZZER_PIN      = 25;   // passive piezo, 22 mm, on J6
+const int BUZZER_PIN      = 25;   // passive piezo BZ1, 22 mm
 const int VBAT_PIN        = 36;   // VP: battery voltage through the 100k/100k divider
 const int LED_PIN         = 22;   // on-board blue LED of the LOLIN32 Lite (LOW = on)
 

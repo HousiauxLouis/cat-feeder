@@ -71,7 +71,7 @@ lol += box(F.MOD_X_EDGE + 8.0, F.MOD_X_EDGE + P.MOD_L, F.MOD_Y0, F.MOD_Y1, z1, z
 save("lolin32", lol, "LOLIN32 Lite", "Electronics", kind="hardware")
 tall = None
 for ref, _, leads, body, _, _ in P.parts:
-    h = {"C1": 20.0, "BZ1": 9.0, "J1": 11.0}.get(ref, 3.0)
+    h = {"C1": 20.0, "BZ1": 12.0, "J1": 11.0}.get(ref, 3.0)
     c = body.centroid; x, y = F.b2f(c.x, c.y); bx0, by0, bx1, by1 = body.bounds
     t = box(x - (by1 - by0) / 2, x + (by1 - by0) / 2, y - (bx1 - bx0) / 2, y + (bx1 - bx0) / 2, F.Z_MALE_OUT, F.Z_MALE_OUT + h)
     tall = t if tall is None else tall + t
