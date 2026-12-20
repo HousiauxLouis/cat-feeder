@@ -125,7 +125,7 @@ after the LEDC `#if/#endif` block and define functions before use, so no prototy
   Bowl seat centred 5.5 mm toward the plinth (rim 2.4 mm from bay wall). Clearances: plinth 1.0, pan 1.2, floor 1.5, flap 9.8.
 - Build-2 PCB rev 3 (diy-pcb skill update): pins/leads BESIDE the copper (tangent, solder bridge), never through it;
   all off-board cables on JST PH 2.0 headers J2 cell, J3 LOLIN32 battery pads, J4 HX711, J5 button (servo keeps J1 2.54).
-  Rev 4: R1 (7.62 mm) and R2/R3 below the module, resistors >= 3 mm from the module outline (MOD_KEEP, asserted).
+  Rev 4: R1 (7.62 mm, rev 6: 5 mm above J5 so the LEDA strip is 6.5 mm long) and R2/R3 below the module, resistors >= 3 mm from the module outline (MOD_KEEP, asserted).
   Rev 5: BZ1 22 mm on a tab past the rail end (board y -15.5..0, x 12..36 = feeder x -11.7..+3.8, y -44.4..-68.4; clear of
   the base, standoffs unchanged); GND rail split for the BUZ strip, left GND strip joins the G pin at the top instead.
   49.5×75 mm + buzzer tab (90.5 long there), cover side down at z 15 on 3 base standoffs (M3 inserts, 3 mm slots: set down ~3 mm from the wall,

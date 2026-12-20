@@ -128,7 +128,7 @@ TAB = box(BZ_C[0] - 12.0, Y_BZ - 11.5, BZ_C[0] + 12.0, 3.0).buffer(-3).buffer(3)
 # right side: J4 HX711 (SCK GND DT 3V3), J5 button (BTN GND LED+ GND)
 HX = [xR - side(W_SIG, JST_HOLE) - 3 * JST_P + JST_P * i for i in range(4)]   # 29.23 .. 35.23 (pin 4 beside the 3V3 strip)
 BT = [40.2 + JST_P * i for i in range(4)]
-Y_R1B = Y_J - JST_NEAR + JST_DEPTH + 1.6          # R1 in the LED line, below the module (rev 4), just above J5
+Y_R1B = Y_J - JST_NEAR + JST_DEPTH + 6.6          # R1 in the LED line, 5 mm above J5 (rev 6: longer LEDA strip, >= MOD_KEEP from the module)
 Y_R1T = Y_R1B + 7.62
 
 P_ = lambda n: pin[n]
