@@ -88,6 +88,7 @@ Assembly viewer: https://claude.ai/artifact/DLkCCYS3kaPaR97cBPd9wR, installed as
 `.venv/bin/python tools/export_assembly.py <dir>` -> stl/ + spec.json; refresh it after CAD changes when asked).
 `print/` = one Bambu Studio project per printed part (made by the viewer build, X2D defaults). Louis tunes and saves them
 in Bambu Studio; never regenerate or overwrite a saved one (the build only refreshes untouched ones). Commit them.
+Wiring page: https://claude.ai/artifact/K7mKHghC3YyferCTACPfWb (J1–J5, HW-031 HX711 + load cell, PCB pictures).
 Renders were made with pyvista (offscreen) / matplotlib slices; Blender `bpy` for photo renders (optional).
 
 Firmware compile check (arduino-cli; installed esp32 core is 4.0.0, the sketches also keep a 2.x LEDC fallback):
