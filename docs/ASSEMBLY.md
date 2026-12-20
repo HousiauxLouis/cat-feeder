@@ -85,7 +85,7 @@ No wire goes through the board. Every pin and lead comes up **beside** its coppe
 | J2 (cell) | 1 / 2 | BAT+ / GND | 18650 holder + / − | – |
 | J3 (ESP bat) | 1 / 2 | BAT+ / GND | LOLIN32 battery pads (where the JST socket was) + / −. **Check the polarity on the silkscreen.** | – |
 | J4 (HX711) | 1 / 2 / 3 / 4 | SCK / GND / DT / 3V3 | HX711 SCK / GND / DT / VCC | 17 / – / 18 / – |
-| J5 (button) | 1 / 2 / 3 / 4 | BTN / GND / LED+ / GND | button NO / C / LED+ / LED− | 4 / – / 13 via R1 / – |
+| J5 (button) | 1 / 2 / 3 / 4 | BTN / GND / LED+ / GND | button NO / C / LED / LED (the LED lights both ways: no polarity) | 4 / – / 13 via R1 / – |
 | J1 (servo) | − + S | GND / BAT+ / SERVO | servo plug brown / red / orange | 27 |
 | BZ1 (on the tab) | | BUZ / GND | 22 mm piezo buzzer | 25 |
 | R2/R3 | | | battery voltage divider | 36 (VP) |

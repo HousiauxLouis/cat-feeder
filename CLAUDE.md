@@ -15,7 +15,7 @@ This file is project memory for Claude Code. Read it fully before touching anyth
 ## Hardware, build 2 (in design, Dec 2026)
 - WEMOS LOLIN32 Lite (USB-C version, JST-PH battery socket on the USB edge, no BOOT button, LED GPIO22 active LOW)
   + one 18650 in a holder in the base. **Servo straight on the battery** (Louis' choice, no boost / no MOSFET).
-  Button LED is red, rated 3–6 V → GPIO13 via R1 68 Ω. Passive piezo BZ1 22 mm (pins 10 mm) on GPIO25, on a PCB tab. Battery divider 100k/100k → GPIO36.
+  Button LED is red, rated 3–6 V → GPIO13 via R1 68 Ω; it lights both ways (no polarity, tested by Louis). Passive piezo BZ1 22 mm (pins 10 mm) on GPIO25, on a PCB tab. Battery divider 100k/100k → GPIO36.
 - Pins (PCB `pcb/make_pcb.py` and `firmware/feeder_v4` agree): servo 27, button 4, button LED 13, buzzer 25,
   VBAT 36, HX711 DT 18 / SCK 17, HX711 VCC on 3V3.
 - LOLIN32 Lite pin rows read from Louis' photo (components up, antenna up): left VP VN EN 34 35 32 33 25 26 27 14 12 G,
