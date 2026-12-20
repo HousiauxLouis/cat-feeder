@@ -576,6 +576,83 @@ if __name__ == "__main__":
     ax.set_title("Feeder PCB (LOLIN32 Lite) – connected view, cover side up: what plugs into each connector", fontsize=11)
     plt.savefig(f"{NAME}_connected.png", dpi=240, bbox_inches="tight"); plt.close()
 
+    # ---- connected view from the TOP: module side up, as you see it looking down into the base.
+    # Exactly the connected view mirrored in x (text kept readable); copper is hidden between the plates.
+    from shapely import affinity
+    MX = lambda g: affinity.scale(g, xfact=-1, yfact=1, origin=(W / 2, 0))
+    mx = lambda x: W - x
+    fig, ax = plt.subplots(figsize=(15, 12))
+    draw_geom(ax, MX(outline), fc="#f4f1e8", ec="#555", lw=1.0, zorder=1)
+    for x, y in MOUNT:
+        draw_geom(ax, MX(mslot(x, y)), fc="white", ec="#555", lw=0.8, zorder=5)
+        ax.text(mx(x), y + (3.6 if y > 20 else -3.4), "M3", ha="center", fontsize=7, color="#555", path_effects=halo, zorder=11)
+    for x, y in SUPPORT:
+        ax.add_patch(Circle((mx(x), y), SUPPORT_R, fc="none", ec="#555", lw=0.8, ls=":", zorder=5))
+    draw_geom(ax, MX(module_outline), fc="#dbe7f5", ec="#1565c0", lw=1.2, zorder=6)
+    ax.text(mx(cx), H - 24, "LOLIN32 Lite\n(components up)", ha="center", va="center", fontsize=9, color="#1565c0", fontweight="bold", path_effects=halo, zorder=11)
+    ax.text(mx(USB_X), H + MOD_OH + 1.2, "USB-C  ↑  back wall of the base", ha="center", va="bottom", fontsize=8.5, color="#1565c0", fontweight="bold")
+    for ref, val, leads, body, d, _ in parts:
+        draw_geom(ax, MX(body), fc="#efe3f5", ec=PURPLE, lw=1.0, zorder=7)
+        if ref == "J1":
+            continue                                    # labelled below ("J1 servo S + -")
+        c = body.centroid
+        ax.text(mx(c.x), c.y, f"{ref}\n{val.split()[0]}", ha="center", va="center", fontsize=6.5, color=PURPLE, fontweight="bold", path_effects=halo, zorder=11)
+    short = {"J2": "J2 cell", "J3": "J3 ESP bat", "J4": "J4 HX711", "J5": "J5 button"}
+    for ref, comp, xs, y, body in headers:
+        draw_geom(ax, MX(body), fc="#d7efe9", ec=TEAL, lw=1.1, zorder=7)
+        b = MX(body).bounds
+        if ref in ("J4", "J5"):                         # pin ids stand above these: name below the socket
+            ax.text((b[0] + b[2]) / 2, b[1] - 1.0, short[ref], ha="center", va="top", fontsize=6.5, color=TEAL, fontweight="bold", path_effects=halo, zorder=11)
+    ax.text(mx(J1X[1]), Y_RAIL - 3.0, "J1 servo  S + −", ha="center", va="center", fontsize=6.5, color=PURPLE, fontweight="bold", path_effects=halo, zorder=11)
+
+    def comp_box_t(x, y, w, h, title, terms, side):
+        ax.add_patch(Rectangle((x, y), w, h, fc="#eef3f8", ec="#333", lw=1.0, zorder=3))
+        ax.text(x + w / 2, y + h + 1.0, title, ha="center", va="bottom", fontsize=9, fontweight="bold")
+        pts = {}
+        for i, t in enumerate(terms):
+            tx = x + w if side == "right" else x
+            ty = y + h * (len(terms) - i - 0.5) / len(terms)
+            ax.text(tx + (-1.2 if side == "right" else 1.2), ty, t, ha="right" if side == "right" else "left", va="center", fontsize=8)
+            pts[t] = (tx, ty)
+        return pts
+    # every box of the cover-side view, mirrored: left ones go right and the other way round
+    holder_t = comp_box_t(mx(-26), 58.0, 20, 9.0, "18650 holder (J2)", ["+", "−"], "left")
+    esp_t = comp_box_t(mx(-26), 36.0, 20, 9.0, "LOLIN32 battery pads\n(JST socket removed) (J3)", ["+", "−"], "left")
+    srv_t = comp_box_t(mx(-26), 10.0, 20, 12.0, "Servo plug\n(onto J1)", ["− brown", "+ red", "S orange"], "left")
+    btn_t = comp_box_t(mx(BX + 22), 40.0, 22, 18.0, "22 mm button (J5)\n(switch + red LED)", ["LED−", "LED+", "C", "NO"], "right")
+    hx_t = comp_box_t(mx(BX + 22), 12.0, 22, 18.0, "HX711 board (J4)\n(in the scale pan)", ["VCC", "DT", "GND", "SCK"], "right")
+    ax.add_patch(Rectangle((mx(BX + 48), 12.0), 18, 18, fc="#f0f0f0", ec="#999", lw=0.8, zorder=3))
+    ax.text(mx(BX + 39), 21.0, "Load cell\n4 wires to the\nHX711, not\non this board", ha="center", va="center", fontsize=7, color="#777")
+    ax.plot([mx(BX + 22), mx(BX + 30)], [21, 21], color="#999", lw=2.5, zorder=2)
+    term_t = {"18650 holder": holder_t, "LOLIN32 battery pads": esp_t, "HX711 board": hx_t, "22 mm button": btn_t}
+    for pid, (x, y), net, comp, t, wc, lab in connections:
+        px, py_ = routes_draw[pid]
+        px = [mx(v) for v in px]
+        ttx, tty = term_t[comp][t]
+        px[-1], py_ = ttx, list(py_[:-1]) + [tty]
+        py_[-2] = tty
+        ax.plot(px, py_, color=wc, lw=1.6, zorder=8, solid_joinstyle="round", path_effects=[pe.withStroke(linewidth=2.8, foreground="white")])
+        ax.add_patch(Circle((mx(x), y), JST_HOLE / 2 + 0.25, fc=wc, ec="#111", lw=0.6, zorder=9))
+        if x > cx:
+            ax.text(mx(x), y + 1.4, pid, fontsize=5.5, fontweight="bold", ha="center", rotation=90, va="bottom", path_effects=halo, zorder=12)
+        else:
+            ax.text(mx(x) - 1.0, y + (0.9 if t == "+" else -1.6), pid, fontsize=6, fontweight="bold", ha="right", path_effects=halo, zorder=12)
+        ax.text(ttx + (-6.0 if ttx < 0 else 0.8), tty + 1.0, pid, fontsize=7, fontweight="bold", path_effects=halo, zorder=12)
+    for (lead, tname, wc) in (((J1X[0], Y_J), "− brown", "#8b4513"), ((J1X[1], Y_J), "+ red", "#d62728"), ((J1X[2], Y_J), "S orange", "#ff7f0e")):
+        tx, ty = srv_t[tname]
+        k = order.index(tname)
+        xa = mx(-6.8 - 1.6 * k)
+        ya = Y_J - 4.5 - 1.4 * k
+        ax.plot([tx, xa, xa, mx(lead[0]), mx(lead[0])], [ty, ty, ya, ya, lead[1]], color=wc, lw=1.6, zorder=8, ls=(0, (4, 1.5)),
+                path_effects=[pe.withStroke(linewidth=2.8, foreground="white")])
+    ax.text(mx(-36), 7.5, "plug pushes straight onto J1\n(dashed: plug pin → header pin)", ha="center", va="top", fontsize=7, color="#444")
+    ax.text(mx(cx) - 10, -26.5, "Seen from the module side: LOLIN32, part bodies (purple) and JST sockets (teal) face you; the copper is hidden between the plates.",
+            ha="center", fontsize=7.5, color=PURPLE)
+    ax.text(mx(W + 72), -30, tbl, fontsize=7.4, family="monospace", va="top")
+    ax.set_xlim(mx(W + 72), mx(-50)); ax.set_ylim(-96, H + 8); ax.set_aspect("equal"); ax.axis("off")
+    ax.set_title("Feeder PCB (LOLIN32 Lite) – connected view from the TOP (module side up, as installed in the base)", fontsize=11)
+    plt.savefig(f"{NAME}_connected_top.png", dpi=240, bbox_inches="tight"); plt.close()
+
     # ---- 1:1 cutting template, A4
     fig = plt.figure(figsize=(210 / 25.4, 297 / 25.4))
     ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, 210); ax.set_ylim(0, 297); ax.axis("off")
