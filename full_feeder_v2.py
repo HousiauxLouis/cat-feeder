@@ -103,6 +103,17 @@ if FLAP:
 # side button: 22 mm metal push button in the plain 3 mm wall (its own head is the "knob";
 # no boss, the button accepts a panel of 5 mm max and needs room for its nut inside)
 base -= cyl(20, BUTTON_D / 2).rotate((-90, 0, 0)).translate((BUTTON_X, BODY / 2 - 10, BUTTON_Z))
+# button adapter (19): Louis' button is a 19 mm one (body 19, head 21.75: it slips through the 22.4 hole). A collar fills
+# the hole and gives the head a seat outside; the button's nut clamps collar flange + wall (1.6 + 3 = 4.6 <= 5 mm panel).
+BTN_BODY_D, BTN_HEAD_D = 19.0, 21.75             # measured by Louis
+BA_HOLE_D = BTN_BODY_D + 0.4                      # body hole
+BA_SPIG_D = BUTTON_D - 0.3                        # sleeve in the wall hole (0.15 per side)
+BA_SPIG_L = BASE_WALL - 0.4                       # stays inside the wall: the nut bears on the wall, not on the sleeve
+BA_FL_D, BA_FL_T, BA_CH = 28.0, 1.6, 0.6          # outside flange (head 21.75 seats on it), chamfered edge
+btn_adapter_local = (cyl(BA_SPIG_L + 0.01, BA_SPIG_D / 2, z=-BA_SPIG_L) + cyl(BA_FL_T - BA_CH, BA_FL_D / 2)
+                     + cyl(BA_CH, BA_FL_D / 2, BA_FL_D / 2 - BA_CH, z=BA_FL_T - BA_CH)) - cyl(20, BA_HOLE_D / 2, z=-10)
+assert BA_FL_T + BASE_WALL <= 5.0 and BA_FL_D / 2 - BA_CH > BTN_HEAD_D / 2 + 1.5 and BA_SPIG_D / 2 - BA_HOLE_D / 2 >= 1.2
+btn_adapter = btn_adapter_local.rotate((-90, 0, 0)).translate((BUTTON_X, BODY / 2, BUTTON_Z))   # local +z -> +y (outward)
 # ---------------- DIY PCB with the LOLIN32 Lite (pcb/make_pcb.py) on 4 standoffs, USB-C through the back wall ----------------
 # The board lies flat on the left side of the base (y < -32), USB end against the back wall. The LOLIN32's JST
 # socket is removed (battery wires soldered to its pads), so the module can reach the wall: it sticks out 1.6 mm past
@@ -632,6 +643,7 @@ if __name__ == "__main__":
     export(sleeve, "08_sleeve")                                     # upright, bottom (chamfer end) on the bed
     export(lid, "09_lid", flip=True)
     export(gasket, "09b_lid_seal_TPU")
+    export(btn_adapter_local, "19_button_adapter", flip=True)       # flange face on the bed, sleeve up, no supports
     if FLAP:
         export(flap, "11_flap", rot=(0, -90, 0))
     # legs, printed bowl, letters, ESP32-C3 cradle/clip, spring scale: obsolete (build 1 history), not exported

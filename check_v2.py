@@ -69,6 +69,7 @@ print("button body zone")
 for b, mb in module_parts.items():
     chk(f"button zone x {b}", btn, mb)
 chk("button zone x 18650 holder", btn, F.holder_18650)
+chk("button adapter x base (sleeve in the hole, flange on the face)", F.btn_adapter, F.base)
 print("electronics")
 elec = {"PCB": board, "LOLIN32": module, "pins under PCB": pins, "parts on PCB": tall, "18650 holder": F.holder_18650}
 for a, ma in elec.items():

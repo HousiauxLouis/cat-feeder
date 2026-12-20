@@ -18,7 +18,7 @@ EXPLODE = {"hopper": [0, 0, 150], "hopper_ext": [0, 0, 215], "sleeve": [0, 0, 15
            "bracket": [0, 90, 40], "servo": [0, 90, 40], "plinth": [0, 0, -50], "bottom_plate": [0, 0, -110],
            "pan": [110, 0, -60], "plate": [110, 0, -20], "cover": [110, 0, 10], "bowl": [110, 0, 80], "cell": [110, 0, -40],
            "hx711": [110, -20, -45], "hx_cradle": [110, -20, -55], "lock_screws": [110, 0, -60], "pcb_cover": [0, 0, -20], "pcb_male": [0, 0, 10],
-           "copper": [0, 0, -5], "lolin32": [0, 0, 30], "pcb_parts": [0, 0, 40], "holder": [0, 0, 25]}
+           "copper": [0, 0, -5], "lolin32": [0, 0, 30], "pcb_parts": [0, 0, 40], "holder": [0, 0, 25], "btn_adapter": [0, 40, 0]}
 XRAY = {"hopper", "sleeve", "lid", "seal"}
 def save(key, m, label, group, kind="print", file=None):
     t = tm(m); t.export(f"{out}/stl/{key}.stl")
@@ -43,6 +43,7 @@ save("hopper_ext", F.hopper_ext_asm, "Hopper extension ring (repair: only for a 
 save("lid", F.lid_asm, "Lid", "Hopper", file="09_lid")
 save("seal", F.gasket_asm, "Lid seal (TPU)", "Hopper", file="09b_lid_seal_TPU")
 save("plinth", B.plinth, "Plinth", "Body", file="10_plinth")
+save("btn_adapter", F.btn_adapter, "Button adapter (19 mm button in the 22 mm hole)", "Body", file="19_button_adapter")
 save("bottom_plate", B.bottom_plate, "Plinth bottom plate", "Body", file="10b_plinth_bottom_plate")
 save("pan", toF(B.pan), "Scale pan", "Scale", file="16_scale_pan")
 save("plate", toF(B.plate), "Scale plate", "Scale", file="17_scale_plate")

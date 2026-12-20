@@ -30,6 +30,7 @@ This is the second feeder. It is the same tilting-shelf feeder as build 1 ([`ASS
 | 11 | flap | **removed** | Build 2 has no flap: the base has no hinge lugs or pin hole, the outlet stays open. |
 | 16 | scale_pan | **yes** | Upright, as exported, no supports. New: wider tongue and hook block, 2 lock screws, wire hole moved to y +15, the +x landing pad moved to x 56 (with the cover screw above it). |
 | 16b | hx711_cradle | **new** | Flat, as exported (walls up), no supports, ~2 g. For the HW-031 HX711 (≈ 24.8 × 16.2 mm, no mounting holes): screws onto the pan's 2 HX711 posts with 2 × M3 × 8 (was M3 × 6) and rests on the far-end rest. Drop the board in components up and press: 2 lips clip its long edges. The pin edges stay open: VCC/SCK/DT/GND toward the back (−x), E+/E−/A−/A+/B−/B+ toward the front. Solder the wires straight on the pads (no header pins: no room under the plate for Dupont plugs). |
+| 19 | button_adapter | **new** | Flange face on the bed (as exported), no supports, ~1 g. For a 19 mm button (body Ø19, head Ø21.75: it slips through the base's 22.4 mm hole). Push its sleeve into the hole from outside, put the button through it, and tighten the button's nut inside: it clamps flange + wall (4.6 mm, the button takes 5 max). |
 | 17 | scale_plate | **yes** | Upside down, as exported. Wider notch for the two lock-screw heads. The 4 cover holes now take **M2 heat inserts** (Ø3.2 × 4.5 at the bottom of each Ø6.2 well); the +x hole moved from x 62 to 56 so it sits inside the bowl edge. |
 | 18 | scale_plate_cover | **yes** | **One part now: the bowl edge (18b) is merged into the cover.** Print upright (skirt on the bed) with supports under the deck and the 4 pegs (tree supports work); the visible top stays clean. Holes for M2 round-head screws: Ø2.4 through, Ø4.6 × 2.0 pocket for the head. |
 | pcb | feeder_pcb_male / feeder_pcb_female | **new** | PETG or ASA. Male: ridges up. Female: as exported (grooves up). |
@@ -56,7 +57,7 @@ The adapter (15) and the ESP32-C3 cradle are no longer used: the PCB screws stra
 - One protected 18650 cell and a single-cell 18650 holder with wires. The holder is assumed to be 77 × 21 mm.
 - **Remove the LOLIN32's JST battery socket** (hot air, or cut it and clean the pads). A short cable from J3 is soldered to its two pads; this lets the board sit against the back wall.
 - MG90S servo.
-- 22 mm push button with a red LED rated 3–6 V.
+- Push button with a red LED rated 3–6 V: a 22 mm one fits the hole as is; a 19 mm one (head ≤ 21.75) goes in with the button adapter (19).
 - HX711 board and the 5 kg bar load cell.
 - A 4-pin plug and socket (Dupont or JST-XH) in the HX711 cable, inside the plinth, so the scale tray can come off.
 - Copper tape for the DIY PCB.

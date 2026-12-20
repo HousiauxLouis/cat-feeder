@@ -69,7 +69,7 @@ no longer exported.
 ### Current parts
 01 base · 02 shelf_housing · 02b housing_roof (build 2) · 03 shelf · 04 key_shaft · 05 servo_coupler · 06 servo_bracket · 07 hopper ·
 07c hopper_extension_ring (repair: Louis printed a 200 mm hopper from an outdated project; glued on, 6 mm lip, PETG like the hopper) · 08 sleeve (build 2: one piece, closed skin, 64 slats alternating full / 1.5 mm lower, plain rings at both ends — bottom one on the hopper chamfer, flush with the band, top one 8 mm under the lid — wood PLA, wood-grain modifier + 6 mm brim in its Bambu project; build 1 = 08a/08b rings + 64 glued bars) · 09 lid · 09b lid seal (TPU) ·
-10 plinth · 10b plinth_bottom_plate (build 2) · 11 flap (build 1 only; build 2 has none, `FLAP = False` drops the base's hinge lugs) · 16 scale_pan · 16b hx711_cradle (build 2) · 17 scale_plate ·
+10 plinth · 10b plinth_bottom_plate (build 2) · 11 flap (build 1 only; build 2 has none, `FLAP = False` drops the base's hinge lugs) · 16 scale_pan · 16b hx711_cradle (build 2) · 19 button_adapter (build 2: Louis' button is 19 mm, body 19 / head 21.75, base hole 22.4; collar, flange 28 × 1.6 outside, made in full_feeder_v2) · 17 scale_plate ·
 18 scale_plate_cover (build 2: bowl edge merged, printed upright with supports; 18b ring = build 1 only) · pcb: feeder_pcb_male, feeder_pcb_female. Print orientations: docs/ASSEMBLY.md.
 Changed in build 2 vs build 1: 01, 02 (+ new 02b roof), 07, 08, 10, 16, 17, 18 (18b merged into it) (+ new 10b and PCB; 11 flap dropped); all others identical.
 
