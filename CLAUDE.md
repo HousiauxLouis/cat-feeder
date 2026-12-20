@@ -84,7 +84,7 @@ python3 -m venv .venv && .venv/bin/pip install "manifold3d==3.5.5" trimesh shape
 .venv/bin/python check_v2.py            # must end with "PROBLEMS: none"
 ```
 Assembly viewer: https://claude.ai/artifact/DLkCCYS3kaPaR97cBPd9wR, installed as desktop app
-"~/Applications/Claude Apps/Cat Feeder Assembly.app" (open it after republishing) (3D page, built by the `assembly-viewer` skill from
+"~/Applications/Claude Apps/Cat Feeder Assembly.app" (quit + reopen it after republishing: a plain open keeps the old page) (3D page, built by the `assembly-viewer` skill from
 `.venv/bin/python tools/export_assembly.py <dir>` -> stl/ + spec.json; refresh it after CAD changes when asked).
 `print/` = one Bambu Studio project per printed part (made by the viewer build, X2D defaults). Louis tunes and saves them
 in Bambu Studio; never regenerate or overwrite a saved one (the build only refreshes untouched ones). Commit them.
