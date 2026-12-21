@@ -153,12 +153,15 @@ for (x, y) in pcb_supports:                        # 4th support under the board
 # plug-sized hole through what is left in front of the receptacle
 POCKET_X = MOD_X_EDGE - 0.2                       # -88.5: pocket bottom (skin = outer wall .. here)
 USB_RW, USB_RH = 8.94, 3.26                       # USB-C receptacle
-USB_HOLE_W, USB_HOLE_H = 9.4, 3.6                 # plug shell is 8.4 x 2.6: 0.5 mm margin per side for the photo estimates
-_pk = box(POCKET_X, x_wall_in + 6.0, MOD_Y0 - 0.4, MOD_Y1 + 0.4, Z_MOD - 0.3, Z_MOD + P.MOD_PCB_T + 0.3)
-_pk += box(MOD_X_EDGE - P.USB_OH - 0.2, x_wall_in + 6.0, USB_Y - USB_RW / 2 - 0.5, USB_Y + USB_RW / 2 + 0.5, Z_MOD + P.MOD_PCB_T - 0.1, Z_MOD + P.MOD_PCB_T + USB_RH + 0.4)
+USB_HOLE_W, USB_HOLE_H = 10.0, 3.6                # plug shell is 8.4 x 2.6 (0.8 mm margin per side in width)
+PCB_STACK_UP = 1.2                                # the real plates don't close fully (solder blobs): the module, and so the USB-C,
+                                                  # can sit up to this much higher; pocket and hole are that much taller
+_pk = box(POCKET_X, x_wall_in + 6.0, MOD_Y0 - 0.4, MOD_Y1 + 0.4, Z_MOD - 0.3, Z_MOD + P.MOD_PCB_T + 0.3 + PCB_STACK_UP)
+_pk += box(MOD_X_EDGE - P.USB_OH - 0.2, x_wall_in + 6.0, USB_Y - USB_RW / 2 - 0.5, USB_Y + USB_RW / 2 + 0.5, Z_MOD + P.MOD_PCB_T - 0.1, Z_MOD + P.MOD_PCB_T + USB_RH + 0.4 + PCB_STACK_UP)
 base -= _pk
 usb_hole = CrossSection.square((USB_HOLE_W - USB_HOLE_H, 0.01), center=True).offset(USB_HOLE_H / 2, JoinType.Round).extrude(POCKET_X + BODY / 2 + 3.01)
-base -= usb_hole.rotate((90, 0, 0)).rotate((0, 0, 90)).translate((-BODY / 2 - 3, USB_Y, USB_Z))
+usb_hole = usb_hole.rotate((90, 0, 0)).rotate((0, 0, 90)).translate((-BODY / 2 - 3, USB_Y, USB_Z))
+base -= Manifold.batch_hull([usb_hole, usb_hole.translate((0, 0, PCB_STACK_UP))])   # slot: nominal .. +PCB_STACK_UP
 # thinnest skin left in front of the pocket (outer wall follows the corner radius BODY_R)
 def _outer_x(y):
     c = -BODY / 2 + BODY_R

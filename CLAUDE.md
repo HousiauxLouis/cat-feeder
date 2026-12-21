@@ -131,7 +131,7 @@ after the LEDC `#if/#endif` block and define functions before use, so no prototy
   49.5×75 mm + buzzer tab (90.5 long there), cover side down at z 15 on 3 base standoffs (M3 inserts, 3 mm slots: set down ~3 mm from the wall,
   slide back) + a 4th support post (no screw). Board x −86.7..−11.7, y −81.9..−32.4 (2 mm from the housing); the corner near
   the base's rounded corner is cut (CORNER_C/R, asserted in full_feeder_v2). Module sticks out MOD_OH 1.6 into a wall
-  pocket (skin 0.98); USB-C at y −63.9 z 23.9, hole 9.4×3.6; cable overmold stops 1.2 mm from the port (USB_OH 0.5
+  pocket (skin 0.98); USB-C at y −63.9 z 23.9, hole 10×3.6 + slot 1.2 up (PCB_STACK_UP: plates thicker with solder blobs); cable overmold stops 1.2 mm from the port (USB_OH 0.5
   is an estimate). `b2f()` maps board → feeder.
   18650 holder 77×21 between rails at x −50, y −23..54, M2 insert hole at its middle. Scale-wire floor slot at (12, −68).
 - Plinth posts end 5 mm above the floor; bottom plate 2.5 mm + 5 mm pads under the posts with 6.6×2.8 head pockets.
