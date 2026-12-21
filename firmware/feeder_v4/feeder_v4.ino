@@ -6,7 +6,7 @@
     - LOLIN32 Lite pins (DIY PCB pcb/feeder_pcb_*), single side button (the Lite has no BOOT button)
     - long press (tare) -> the buzzer beeps when the zero is saved (3 low beeps if the HX711 does not answer)
     - battery voltage read through R2/R3 (100k/100k) on GPIO36; below LOW_BAT_MV the button's red LED
-      flashes once a second until the battery is charged again (plug USB into the back of the feeder)
+      flashes every 5 s, slower (10 s) as it gets emptier, until it is charged again (plug USB into the back of the feeder)
     - light sleep between scale readings when idle, to make the 18650 last longer
       (it stays awake for 5 min after power-up and after any Serial command, so the Serial Monitor works)
 
@@ -18,7 +18,7 @@
   the cat is on the plate, the scale is not calibrated or the HX711 does not answer.
   Safety cap: at most MAX_BURSTS_PER_HOUR automatic bursts in any 60 min.
   SIDE BUTTON:
-    short press  -> fill the bowl up to TARGET_GRAMS now (red LED: 1 flash = already full, 2 flashes = no bowl)
+    short press  -> fill the bowl up to TARGET_GRAMS now (1 short beep = already full, 2 = no bowl)
     long press   -> TARE with the EMPTY bowl on the plate: beep when saved
     3 quick presses -> DEEP SLEEP (falling beep): nothing is dispensed, almost no current.
                        One press wakes it (rising beep): it restarts as at power-up (automatic mode ON).
@@ -91,7 +91,10 @@ float VBAT_CAL = 1.00;                  // fine correction: multimeter reading /
 const int LOW_BAT_MV = 3450;            // below this (at rest) the red LED starts flashing
 const int OK_BAT_MV  = 3600;            // ... and stops again above this (after charging)
 const unsigned long VBAT_EVERY_MS = 20000;
-const unsigned long LOW_FLASH_EVERY_MS = 1000, LOW_FLASH_ON_MS = 120;
+// low battery: the button LED (used ONLY for this) flashes slower as the battery gets emptier:
+// every 5 s at LOW_BAT_MV, every 10 s at EMPTY_BAT_MV and below (linear in between)
+const int EMPTY_BAT_MV = 3200;
+const unsigned long LOW_FLASH_FAST_MS = 5000, LOW_FLASH_SLOW_MS = 10000, LOW_FLASH_ON_MS = 150;
 
 // power saving
 const bool LIGHT_SLEEP = true;          // false = always awake (draws ~10x more)
@@ -151,11 +154,8 @@ void btnLed(bool on) {
   digitalWrite(BTN_LED_PIN, on ? HIGH : LOW);
 }
 
-void blinkLed(int n) {         // feedback flashes on the button's red LED
-  for (int k = 0; k < n; k++) {
-    btnLed(true);  delay(150);
-    btnLed(false); delay(150);
-  }
+void feedbackBeeps(int n) {    // short-press feedback (the button LED only signals a low battery)
+  beeps(n, 80, BEEP_HZ);
 }
 
 // ---------------- battery ----------------
@@ -178,8 +178,12 @@ void batteryPoll(bool force = false) {
 
 void lowBatteryFlash() {       // non-blocking: a short red flash once a second while the battery is low
   if (!lowBattery) return;
-  unsigned long ph = millis() % LOW_FLASH_EVERY_MS;
-  btnLed(ph < LOW_FLASH_ON_MS);
+  static unsigned long lastFlash = 0;
+  int mv = constrain(vbatMv, EMPTY_BAT_MV, LOW_BAT_MV);
+  unsigned long every = map(mv, LOW_BAT_MV, EMPTY_BAT_MV, LOW_FLASH_FAST_MS, LOW_FLASH_SLOW_MS);
+  unsigned long now = millis();
+  if (now - lastFlash >= every) lastFlash = now;
+  btnLed(now - lastFlash < LOW_FLASH_ON_MS);
 }
 
 // ---------------- HX711 load cell (no library needed) ----------------
@@ -313,12 +317,10 @@ void burstOnce() {
 
 void dispenseOnce() {
   digitalWrite(LED_PIN, LOW);                          // on-board LED on while dispensing
-  btnLed(true);                                        // and the button LED
   Serial.println("Dispensing...");
   for (int n = 0; n < PORTIONS; n++) burstOnce();
   servoOff();
   digitalWrite(LED_PIN, HIGH);
-  btnLed(false);
   Serial.println("Done.");
 }
 
@@ -494,9 +496,7 @@ void handleButton() {
   while (digitalRead(SIDE_BUTTON_PIN) == LOW) {
     if (millis() - t0 >= LONG_PRESS_MS) {
       Serial.println("Button: long press -> tare");
-      btnLed(true);                                // LED on while weighing
       bool ok = scaleZero();
-      btnLed(false);
       if (ok) beep(150);                           // one beep: zero saved
       else beeps(3, 120, 900);                     // three low beeps: HX711 does not answer
       return;
@@ -512,8 +512,8 @@ void handleButton() {
     scaleFlush();
     return;
   }
-  if (g < BOWL_GONE_GRAMS) { Serial.printf("Button: no bowl on the plate (%.0f g) -> nothing\n", g); blinkLed(2); return; }
-  if (g >= TARGET_GRAMS) { Serial.printf("Button: bowl already holds %.0f g -> nothing\n", g); blinkLed(1); return; }
+  if (g < BOWL_GONE_GRAMS) { Serial.printf("Button: no bowl on the plate (%.0f g) -> nothing\n", g); feedbackBeeps(2); return; }
+  if (g >= TARGET_GRAMS) { Serial.printf("Button: bowl already holds %.0f g -> nothing\n", g); feedbackBeeps(1); return; }
   Serial.printf("Button: %.0f g in the bowl -> filling up to %.0f g\n", g, TARGET_GRAMS);
   mealRunning = true; manualMeal = true; mealBursts = 0; emptySince = 0;
   autoBurst();                                     // first burst now; autoFeed() does the rest

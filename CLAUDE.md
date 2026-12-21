@@ -148,7 +148,8 @@ after the LEDC `#if/#endif` block and define functions before use, so no prototy
 - Long press tare → beep (3 low beeps if HX711 silent). `b` battery mV, `p` beep. 3 quick presses (or `s`) → deep sleep
   (falling beep; servo line LOW + HX711 SCK HIGH held, ext0 wake on GPIO4; one press wakes = reset, rising beep,
   auto mode ON again). A single press therefore acts 0.5 s after release (TAP_GAP_MS). Battery < 3450 mV → button LED
-  flashes 1×/s until > 3600 mV (VBAT_CAL to trim). CPU 80 MHz; light sleep 100 ms between HX711 samples when idle
+  flashes every 5 s at 3450 → every 10 s at ≤ 3200 mV (slower = emptier) until > 3600 mV (the ONLY use of the button LED: none while dispensing/taring;
+  short-press feedback = 1 beep full / 2 beeps no bowl) (VBAT_CAL to trim). CPU 80 MHz; light sleep 100 ms between HX711 samples when idle
   (awake 5 min after boot / Serial input; GPIO4 low wakes it). Battery life untested (servo idle current unknown).
 
 ## Firmware build 1 (firmware/feeder_v3/feeder_v3.ino)
