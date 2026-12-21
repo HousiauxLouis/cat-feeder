@@ -17,6 +17,8 @@
   again until TARGET_GRAMS is reached (max MAX_BURSTS_PER_MEAL). Nothing is dispensed when the bowl is missing,
   the cat is on the plate, the scale is not calibrated or the HX711 does not answer.
   Safety cap: at most MAX_BURSTS_PER_HOUR automatic bursts in any 60 min.
+  The tilt angle calibrates itself: it starts small (PEAK_START) and goes up / down after each burst so that
+  one burst adds BURST_MIN_G..BURST_MAX_G (depends on the kibble and the spring). Learnt value saved in flash.
   SIDE BUTTON:
     short press  -> fill the bowl up to TARGET_GRAMS now (1 short beep = already full, 2 = no bowl)
     long press   -> TARE with the EMPTY bowl on the plate: beep when saved
@@ -36,7 +38,7 @@
   Serial commands
     angle 0..180 -> go there and hold      r / t / c -> rest / tilted / one burst
     a -> automatic mode on/off   w -> weight   z -> zero   k <grams> -> calibrate   b -> battery   p -> beep
-    s -> deep sleep (same as 3 presses; a button press wakes it)
+    s -> deep sleep (same as 3 presses; a button press wakes it)      l -> restart the tilt learning (PEAK_START)
 
   Board: "WEMOS LOLIN32 Lite" (esp32:esp32:lolin32-lite). Works with the ESP32 Arduino core 2.x and 3.x+.
 */
@@ -56,9 +58,16 @@ const int LED_PIN         = 22;   // on-board blue LED of the LOLIN32 Lite (LOW 
 
 int REST_ANGLE = 96;          // shelf level, lever resting on its stop (mount the horn at 90 deg)
 int TILT_DIR   = -1;          // +1 or -1: which way tips the shelf FORWARD (front edge down)
-int TILT_DEG   = 20;          // how far to tip for dispensing
-int SHAKE_DEG  = 20;          // extra forward tip at the peak of each shake: peak = TILT_DEG + SHAKE_DEG
-const int MAX_TILT = 40;      // never tip further than this
+// SELF-CALIBRATING TILT: the shake peak (peakDeg) is learnt from the weight each automatic burst adds.
+// It starts small and moves by PEAK_STEP so each burst gives BURST_MIN_G..BURST_MAX_G (small increments).
+// The base tilt (hold before shaking) is half the peak. peakDeg is saved in flash; 'l' restarts the learning.
+const int PEAK_START = 14;    // first peak tilt (deg) after flashing / 'l'
+const int PEAK_MIN   = 8;
+const int MAX_TILT   = 40;    // never tip further than this
+const int PEAK_STEP  = 2;     // change per burst (x2 when a burst gave almost nothing)
+const float BURST_MIN_G = 3;  // less than this per burst -> tip further next time
+const float BURST_MAX_G = 8;  // more than this per burst -> tip less next time
+int peakDeg = PEAK_START;
 
 const int SERVO_MIN_US = 400;   // pulse for 0 deg
 const int SERVO_MAX_US = 2400;  // pulse for 180 deg
@@ -299,12 +308,12 @@ void moveSmoothMs(int target, int stepMs) {
 
 void moveSmooth(int target) { moveSmoothMs(target, STEP_MS); }
 
-int tiltAngle()  { return constrain(REST_ANGLE + TILT_DIR * min(TILT_DEG, MAX_TILT), 0, 180); }
-int shakeAngle() { return constrain(REST_ANGLE + TILT_DIR * min(TILT_DEG + SHAKE_DEG, MAX_TILT), 0, 180); }
+int tiltAngle()  { return constrain(REST_ANGLE + TILT_DIR * min(peakDeg / 2, MAX_TILT), 0, 180); }
+int shakeAngle() { return constrain(REST_ANGLE + TILT_DIR * min(peakDeg, MAX_TILT), 0, 180); }
 
 void burstOnce() {
   int tilt = tiltAngle();
-  int shakeTo = shakeAngle();                          // peak of the shake: TILT_DEG + SHAKE_DEG (capped at MAX_TILT)
+  int shakeTo = shakeAngle();                          // peak of the shake: peakDeg (learnt, capped at MAX_TILT)
   moveSmoothMs(tilt, STEP_MS);                         // tip forward: the heap passes its natural slope
   delay(HOLD_MS);
   for (int i = 0; i < SHAKES; i++) {                   // shake: kibble walks off the front edge
@@ -317,7 +326,7 @@ void burstOnce() {
 
 void dispenseOnce() {
   digitalWrite(LED_PIN, LOW);                          // on-board LED on while dispensing
-  Serial.println("Dispensing...");
+  Serial.printf("Dispensing (peak tilt %d deg)...\n", peakDeg);
   for (int n = 0; n < PORTIONS; n++) burstOnce();
   servoOff();
   digitalWrite(LED_PIN, HIGH);
@@ -375,6 +384,7 @@ void handleSerial() {
         else if (line == "b") { batteryPoll(true); Serial.printf("Battery %d mV (%s)\n", vbatMv, lowBattery ? "LOW" : "ok"); }
         else if (line == "p") { beep(150); }
         else if (line == "s") { goToDeepSleep(); }
+        else if (line == "l") { peakDeg = PEAK_START; prefs.putInt("peak", peakDeg); Serial.printf("Tilt learning restarted at %d deg\n", peakDeg); }
         else if (line.startsWith("k")) { scaleCalibrate(line.substring(1).toFloat()); }
         else {
           int a = line.toInt();
@@ -425,7 +435,26 @@ bool capReached() {                               // MAX_BURSTS_PER_HOUR bursts 
   return millis() - oldest < 3600000UL;
 }
 
-void autoBurst() {
+bool  burstPending = false;                       // a burst was made: learn from the next valid weighing
+float burstFromG = 0;
+
+// Adapt peakDeg from the grams one burst added. Returns true if it tipped further (that burst then does
+// not count towards the "hopper empty" limit: it was a learning burst).
+bool learnTilt(float added) {
+  if (added < -2) return false;                    // weight went down: the cat ate meanwhile, ignore
+  int old = peakDeg;
+  if (added < 1) peakDeg += 2 * PEAK_STEP;
+  else if (added < BURST_MIN_G) peakDeg += PEAK_STEP;
+  else if (added > BURST_MAX_G) peakDeg -= PEAK_STEP;
+  peakDeg = constrain(peakDeg, PEAK_MIN, MAX_TILT);
+  Serial.printf("Burst added %.1f g at %d deg%s", added, old, peakDeg != old ? "" : "\n");
+  if (peakDeg != old) { Serial.printf(" -> next %d deg\n", peakDeg); prefs.putInt("peak", peakDeg); }
+  return peakDeg > old;
+}
+
+void autoBurst(float gBefore) {
+  burstFromG = gBefore;
+  burstPending = true;
   dispenseOnce();
   burstTimes[burstCount % MAX_BURSTS_PER_HOUR] = millis();
   burstCount++;
@@ -443,14 +472,18 @@ void autoFeed() {
   if ((long)(now - waitUntil) < 0) return;        // still waiting after the last burst
   float g;
   if (!scaleGrams(g)) return;                     // not enough fresh samples yet (or HX711 silent)
-  if (g < BOWL_GONE_GRAMS || g > TOO_HEAVY_GRAMS) { emptySince = 0; return; }   // no bowl, or the cat is on it
+  if (g < BOWL_GONE_GRAMS || g > TOO_HEAVY_GRAMS) { emptySince = 0; burstPending = false; return; }   // no bowl, or the cat is on it
+  if (burstPending) {
+    burstPending = false;
+    if (learnTilt(g - burstFromG) && mealBursts > 0) mealBursts--;
+  }
 
   if (mealRunning) {
     if (g >= TARGET_GRAMS) { Serial.printf("Meal done: %.0f g in the bowl after %d bursts.\n", g, mealBursts); mealRunning = false; manualMeal = false; return; }
     if (mealBursts >= MAX_BURSTS_PER_MEAL) { Serial.printf("Meal stopped: only %.0f g after %d bursts (hopper empty or jammed?).\n", g, mealBursts); mealRunning = false; manualMeal = false; waitUntil = now + 600000UL; return; }
     if (!manualMeal && capReached()) return;
     Serial.printf("%.0f g -> burst %d\n", g, mealBursts + 1);
-    autoBurst();
+    autoBurst(g);
     return;
   }
 
@@ -464,7 +497,7 @@ void autoFeed() {
   }
   Serial.printf("Bowl empty (%.0f g) -> meal starts\n", g);
   mealRunning = true; manualMeal = false; mealBursts = 0; emptySince = 0;
-  autoBurst();
+  autoBurst(g);
 }
 
 bool weighNow(float &g) {                          // current kibble weight; false if not calibrated or HX711 silent
@@ -516,7 +549,7 @@ void handleButton() {
   if (g >= TARGET_GRAMS) { Serial.printf("Button: bowl already holds %.0f g -> nothing\n", g); feedbackBeeps(1); return; }
   Serial.printf("Button: %.0f g in the bowl -> filling up to %.0f g\n", g, TARGET_GRAMS);
   mealRunning = true; manualMeal = true; mealBursts = 0; emptySince = 0;
-  autoBurst();                                     // first burst now; autoFeed() does the rest
+  autoBurst(g);                                    // first burst now; autoFeed() does the rest
 }
 
 // ---------------- power ----------------
@@ -543,6 +576,7 @@ void setup() {
   digitalWrite(LED_PIN, HIGH);
   analogSetPinAttenuation(VBAT_PIN, ADC_11db);     // 0..~3.1 V on the pin = 0..6.2 V battery
   scaleBegin();
+  peakDeg = constrain(prefs.getInt("peak", PEAK_START), PEAK_MIN, MAX_TILT);
   BUZ_ATTACH();
   BUZ_TONE(0);
 
@@ -561,8 +595,8 @@ void setup() {
   Serial.println();
   Serial.printf("Cat feeder v4 (LOLIN32 Lite, battery) - automatic mode ON.%s\n", wokeByButton ? " Woke up from deep sleep." : "");
   Serial.println("Button: short press = fill to target, hold 2 s = tare (beep), 3 presses = deep sleep. Red LED flashing = charge the battery.");
-  Serial.println("Serial: angle 0-180, r / t / c, a (auto on/off), w (weight), z (zero), k <grams>, b (battery), p (beep), s (deep sleep)");
-  Serial.printf("Battery %d mV\n", vbatMv);
+  Serial.println("Serial: angle 0-180, r / t / c, a (auto on/off), w (weight), z (zero), k <grams>, b (battery), p (beep), s (deep sleep), l (restart tilt learning)");
+  Serial.printf("Battery %d mV, learnt peak tilt %d deg\n", vbatMv, peakDeg);
   if (scaleFactor == 0) Serial.println("Scale NOT calibrated yet: automatic feeding is off until you send z, then k <grams>.");
 }
 
