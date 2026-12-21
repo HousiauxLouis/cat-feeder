@@ -17,7 +17,7 @@
   again until TARGET_GRAMS is reached (max MAX_BURSTS_PER_MEAL). Nothing is dispensed when the bowl is missing,
   the cat is on the plate, the scale is not calibrated or the HX711 does not answer.
   Safety cap: at most MAX_BURSTS_PER_HOUR automatic bursts in any 60 min.
-  HOPPER EMPTY: EMPTY_BURSTS bursts in a row adding < 1 g -> the button LED stays ON and no automatic meal starts;
+  HOPPER EMPTY: EMPTY_BURSTS bursts in a row adding < 1 g, or LOW_BURSTS adding < BURST_MIN_G -> the button LED stays ON and no automatic meal starts;
   refill the hopper and press the button (LED off, the bowl is filled).
   The tilt angle calibrates itself: it starts small (PEAK_START) and goes up / down after each burst so that
   one burst adds BURST_MIN_G..BURST_MAX_G (depends on the kibble and the spring). Learnt value saved in flash.
@@ -94,7 +94,8 @@ const unsigned long BOWL_EMPTY_MS  = 8000;    // the bowl must stay "empty" this
 const unsigned long REFILL_WAIT_MS = 5000;    // after a burst: let kibble land, then weigh again
 const int MAX_BURSTS_PER_MEAL = 16;           // give up after this many bursts without reaching the target
 const int MAX_BURSTS_PER_HOUR = 32;           // safety cap for automatic bursts
-const int EMPTY_BURSTS = 4;                   // this many bursts in a row adding < 1 g = HOPPER EMPTY:
+const int EMPTY_BURSTS = 4;                   // this many bursts in a row adding < 1 g = HOPPER EMPTY,
+const int LOW_BURSTS   = 8;                   // or this many in a row adding < BURST_MIN_G (only crumbs left):
                                               // button LED on steadily, no automatic meal until a button press
 bool autoMode = true;
 
@@ -444,47 +445,52 @@ bool capReached() {                               // MAX_BURSTS_PER_HOUR bursts 
 bool  burstPending = false;                       // a burst was made: learn from the next valid weighing
 float burstFromG = 0;
 
-int emptyRun = 0;                                 // bursts in a row that added < 1 g
-int peakBeforeEmpty = PEAK_START;                 // angle before that run: restored if the hopper was empty
+int lowRun  = 0;                                  // bursts in a row that added < BURST_MIN_G (too little)
+int zeroRun = 0;                                  // bursts in a row that added < 1 g (nothing)
+int peakBeforeLow = PEAK_START;                   // angle before that run: the last angle that gave a normal portion
 
-// Undo the angle increases made by bursts that gave nothing (an empty hopper, not a too-small angle):
-// otherwise the first bursts after a refill would tip far too much and spill kibble.
-void undoEmptyRun(const char *why) {
-  if (emptyRun > 0 && peakDeg != peakBeforeEmpty) {
-    Serial.printf("%s: tilt back from %d to %d deg\n", why, peakDeg, peakBeforeEmpty);
-    peakDeg = peakBeforeEmpty;
+// Undo the angle increases made during a run of too-small bursts. Such a run is often a nearly empty hopper
+// (kibble trickles out), not a too-small angle: keeping the raised angle would spill kibble after a refill.
+void undoLowRun(const char *why) {
+  if (lowRun > 0 && peakDeg > peakBeforeLow) {
+    Serial.printf("%s: tilt back from %d to %d deg\n", why, peakDeg, peakBeforeLow);
+    peakDeg = peakBeforeLow;
     prefs.putInt("peak", peakDeg);
   }
-  emptyRun = 0;
+  lowRun = 0;
+  zeroRun = 0;
 }
 
 // Adapt peakDeg from the grams one burst added, and detect an empty hopper.
 void learnTilt(float added) {
   if (added < -2) return;                          // weight went down: the cat ate meanwhile, ignore
-  if (added >= 1) {
-    if (hopperEmpty) { hopperEmpty = false; btnLed(false); }
-    if (emptyRun >= 2 && added > BURST_MAX_G) {    // kibble again, and a lot, after 2+ empty bursts: refilled at a raised angle
-      Serial.printf("Burst added %.1f g after %d empty bursts\n", added, emptyRun);
-      undoEmptyRun("Refilled");
+  if (added >= 1 && hopperEmpty) { hopperEmpty = false; btnLed(false); }
+  if (added >= BURST_MIN_G) {                      // a normal (or big) portion
+    if (lowRun >= 3 && added > 2 * BURST_MAX_G) {  // a lot after 3+ too-small bursts: hopper refilled
+      Serial.printf("Burst added %.1f g after %d small bursts\n", added, lowRun);
+      undoLowRun("Refilled");
       return;
     }
-    emptyRun = 0;
+    lowRun = 0;
+    zeroRun = 0;
   } else {
-    if (emptyRun == 0) peakBeforeEmpty = peakDeg;
-    emptyRun++;
+    if (lowRun == 0) peakBeforeLow = peakDeg;
+    lowRun++;
+    zeroRun = (added < 1) ? zeroRun + 1 : 0;
   }
   int old = peakDeg;
-  if (added < 1) peakDeg += (emptyRun >= 2 ? 2 : 1) * PEAK_STEP;   // one empty burst can be chance: +2, then +4
+  if (added < 1) peakDeg += (zeroRun >= 2 ? 2 : 1) * PEAK_STEP;   // one empty burst can be chance: +2, then +4
   else if (added < BURST_MIN_G) peakDeg += PEAK_STEP;
+  else if (added > 3 * BURST_MAX_G) peakDeg -= 3 * PEAK_STEP;      // far too much: back off faster
   else if (added > BURST_MAX_G) peakDeg -= PEAK_STEP;
   peakDeg = constrain(peakDeg, PEAK_MIN, MAX_TILT);
   Serial.printf("Burst added %.1f g at %d deg", added, old);
   if (peakDeg != old) { Serial.printf(" -> next %d deg", peakDeg); prefs.putInt("peak", peakDeg); }
   Serial.println();
-  if (emptyRun >= EMPTY_BURSTS) {                  // nothing came out even when tipping further: hopper empty
+  if (zeroRun >= EMPTY_BURSTS || lowRun >= LOW_BURSTS) {   // nothing / only crumbs even when tipping further
     hopperEmpty = true;
-    Serial.printf("HOPPER EMPTY (or jammed): %d bursts gave nothing. LED on; refill, then press the button.\n", EMPTY_BURSTS);
-    undoEmptyRun("Hopper empty");
+    Serial.println("HOPPER EMPTY (or jammed). LED on; refill, then press the button.");
+    undoLowRun("Hopper empty");
   }
 }
 
@@ -518,7 +524,7 @@ void autoFeed() {
 
   if (mealRunning) {
     if (g >= TARGET_GRAMS) { Serial.printf("Meal done: %.0f g in the bowl after %d bursts.\n", g, mealBursts); mealRunning = false; manualMeal = false; return; }
-    if (mealBursts >= MAX_BURSTS_PER_MEAL) { Serial.printf("Meal stopped: only %.0f g after %d bursts (target not reached, retry in 10 min).\n", g, mealBursts); undoEmptyRun("Meal stopped"); mealRunning = false; manualMeal = false; waitUntil = now + 600000UL; return; }
+    if (mealBursts >= MAX_BURSTS_PER_MEAL) { Serial.printf("Meal stopped: only %.0f g after %d bursts (target not reached, retry in 10 min).\n", g, mealBursts); undoLowRun("Meal stopped"); mealRunning = false; manualMeal = false; waitUntil = now + 600000UL; return; }
     if (!manualMeal && capReached()) return;
     Serial.printf("%.0f g -> burst %d\n", g, mealBursts + 1);
     autoBurst(g);
@@ -577,7 +583,7 @@ void handleButton() {
   int taps = countTaps();
   if (taps >= 3) { Serial.println("Button: 3 presses -> deep sleep"); goToDeepSleep(); }
   if (hopperEmpty) { hopperEmpty = false; btnLed(false); Serial.println("Button: hopper refilled -> LED off"); }
-  undoEmptyRun("Button");                          // never start a meal at an angle raised by empty bursts
+  undoLowRun("Button");                          // never start a meal at an angle raised by empty bursts
   float g;
   if (!weighNow(g)) {                              // no usable scale: just one burst
     Serial.println("Button: short press -> one burst (scale not ready)");

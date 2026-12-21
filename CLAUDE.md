@@ -146,15 +146,19 @@ after the LEDC `#if/#endif` block and define functions before use, so no prototy
 ## Firmware build 2 (firmware/feeder_v4/feeder_v4.ino)
 - Same feeding logic as v3. Tilt self-calibrates (replaces TILT_DEG/SHAKE_DEG): peakDeg starts at 14°,
   ±2° after each auto burst (+4 from the 2nd burst in a row < 1 g) so one burst adds 3–8 g; base tilt = peak/2; range 8–40; saved in NVS ("peak"),
-  `l` restarts it. Caps: 16 bursts/meal (then retry in 10 min), 32/hour. Hopper empty = 4 bursts in a row adding < 1 g:
-  button LED ON steadily, no auto meal; a button press clears it. Any run of empty bursts is undone (angle back to its value
-  before the run) on hopper empty, on a button press, when a meal stops, or when kibble comes back with > 8 g after 2+ empty bursts (refilled). Single button (GPIO4). LEDC servo on channel 0, buzzer on channel 2 (other timer).
+  `l` restarts it; > 24 g in one burst -> -6°. Caps: 16 bursts/meal (then retry in 10 min), 32/hour.
+  Hopper empty = 4 bursts in a row < 1 g, or 8 in a row < 3 g (trickle when nearly empty): button LED ON steadily, no auto
+  meal; a button press clears it. A run of too-small bursts (< 3 g) is undone (angle back to the last angle that gave
+  >= 3 g) on hopper empty, button press, meal stop, or > 16 g after 3+ small bursts (refilled). Reason: Louis' nearly
+  empty hopper trickled 0.4–3 g per burst, the angle climbed to 40°, and the first burst after the refill gave 117 g.
+- Single button (GPIO4). LEDC servo on channel 0, buzzer on channel 2 (other timer).
 - Long press tare → beep (3 low beeps if HX711 silent). `b` battery mV, `p` beep. 3 quick presses (or `s`) → deep sleep
   (falling beep; servo line LOW + HX711 SCK HIGH held, ext0 wake on GPIO4; one press wakes = reset, rising beep,
   auto mode ON again). A single press therefore acts 0.5 s after release (TAP_GAP_MS). Battery < 3450 mV → button LED
-  flashes every 5 s at 3450 → every 10 s at ≤ 3200 mV (slower = emptier) until > 3600 mV (the ONLY use of the button LED: none while dispensing/taring;
-  short-press feedback = 1 beep full / 2 beeps no bowl) (VBAT_CAL to trim). CPU 80 MHz; light sleep 100 ms between HX711 samples when idle
-  (awake 5 min after boot / Serial input; GPIO4 low wakes it). Battery life untested (servo idle current unknown).
+  flashes every 5 s at 3450 → every 10 s at ≤ 3200 mV (slower = emptier) until > 3600 mV (button LED: only low battery and,
+  steady, hopper empty; short-press feedback = 1 beep full / 2 beeps no bowl) (VBAT_CAL to trim). CPU 80 MHz; light sleep
+  100 ms between HX711 samples when idle (awake 5 min after boot / Serial input; GPIO4 low wakes it).
+  Battery life untested: estimate 5–8 days on a 3400 mAh cell (HX711 ~4.5 mA always on + MF90 idle 4–10 mA, web figures).
 
 ## Firmware build 1 (firmware/feeder_v3/feeder_v3.ino)
 - Servo via LEDC PWM (no library). HX711 bit-banged; median of 9 samples (~10 Hz). Tare offset + calibration factor in NVS
