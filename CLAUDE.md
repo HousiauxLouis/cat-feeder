@@ -146,7 +146,7 @@ after the LEDC `#if/#endif` block and define functions before use, so no prototy
 ## Firmware build 2 (firmware/feeder_v4/feeder_v4.ino)
 - Same feeding logic as v3. Tilt self-calibrates (replaces TILT_DEG/SHAKE_DEG): peakDeg starts at 14°,
   ±2° after each auto burst (+4 from the 2nd burst in a row < 1 g) so one burst adds 3–8 g; base tilt = peak/2; range 8–40; saved in NVS ("peak"),
-  `l` restarts it; > 24 g in one burst -> -6°. Caps: 16 bursts/meal (then retry in 10 min), 32/hour.
+  `l` restarts it, `l <deg>` sets it; > 24 g in one burst -> -6°. Caps: 16 bursts/meal (then retry in 10 min), 32/hour.
   Hopper empty = 4 bursts in a row < 1 g, or 8 in a row < 3 g (trickle when nearly empty): button LED ON steadily, no auto
   meal; a button press clears it. A run of too-small bursts (< 3 g) is undone (angle back to the last angle that gave
   >= 3 g) on hopper empty, button press, meal stop, or > 16 g after 3+ small bursts (refilled). Reason: Louis' nearly

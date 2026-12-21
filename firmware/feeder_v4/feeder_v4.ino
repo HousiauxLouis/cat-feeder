@@ -40,7 +40,7 @@
   Serial commands
     angle 0..180 -> go there and hold      r / t / c -> rest / tilted / one burst
     a -> automatic mode on/off   w -> weight   z -> zero   k <grams> -> calibrate   b -> battery   p -> beep
-    s -> deep sleep (same as 3 presses; a button press wakes it)      l -> restart the tilt learning (PEAK_START)
+    s -> deep sleep (same as 3 presses; a button press wakes it)      l -> restart the tilt learning (PEAK_START), l <deg> -> set it
 
   Board: "WEMOS LOLIN32 Lite" (esp32:esp32:lolin32-lite). Works with the ESP32 Arduino core 2.x and 3.x+.
 */
@@ -391,7 +391,11 @@ void handleSerial() {
         else if (line == "b") { batteryPoll(true); Serial.printf("Battery %d mV (%s)\n", vbatMv, lowBattery ? "LOW" : "ok"); }
         else if (line == "p") { beep(150); }
         else if (line == "s") { goToDeepSleep(); }
-        else if (line == "l") { peakDeg = PEAK_START; prefs.putInt("peak", peakDeg); Serial.printf("Tilt learning restarted at %d deg\n", peakDeg); }
+        else if (line.startsWith("l")) {           // l = restart learning at PEAK_START, l <deg> = set the learnt angle
+          int d = line.substring(1).toInt();
+          peakDeg = constrain(d > 0 ? d : PEAK_START, PEAK_MIN, MAX_TILT); prefs.putInt("peak", peakDeg);
+          Serial.printf("Learnt peak tilt set to %d deg\n", peakDeg);
+        }
         else if (line.startsWith("k")) { scaleCalibrate(line.substring(1).toFloat()); }
         else {
           int a = line.toInt();
@@ -641,7 +645,7 @@ void setup() {
   Serial.println();
   Serial.printf("Cat feeder v4 (LOLIN32 Lite, battery) - automatic mode ON.%s\n", wokeByButton ? " Woke up from deep sleep." : "");
   Serial.println("Button: short press = fill to target, hold 2 s = tare (beep), 3 presses = deep sleep. Red LED flashing = charge the battery.");
-  Serial.println("Serial: angle 0-180, r / t / c, a (auto on/off), w (weight), z (zero), k <grams>, b (battery), p (beep), s (deep sleep), l (restart tilt learning)");
+  Serial.println("Serial: angle 0-180, r / t / c, a (auto on/off), w (weight), z (zero), k <grams>, b (battery), p (beep), s (deep sleep), l [deg] (restart / set tilt learning)");
   Serial.printf("Battery %d mV, learnt peak tilt %d deg\n", vbatMv, peakDeg);
   if (scaleFactor == 0) Serial.println("Scale NOT calibrated yet: automatic feeding is off until you send z, then k <grams>.");
 }
