@@ -463,7 +463,7 @@ void learnTilt(float added) {
   if (added < -2) return;                          // weight went down: the cat ate meanwhile, ignore
   if (added >= 1) {
     if (hopperEmpty) { hopperEmpty = false; btnLed(false); }
-    if (emptyRun > 0 && added > BURST_MAX_G) {     // kibble again, and a lot: it was refilled at a raised angle
+    if (emptyRun >= 2 && added > BURST_MAX_G) {    // kibble again, and a lot, after 2+ empty bursts: refilled at a raised angle
       Serial.printf("Burst added %.1f g after %d empty bursts\n", added, emptyRun);
       undoEmptyRun("Refilled");
       return;
@@ -474,7 +474,7 @@ void learnTilt(float added) {
     emptyRun++;
   }
   int old = peakDeg;
-  if (added < 1) peakDeg += 2 * PEAK_STEP;
+  if (added < 1) peakDeg += (emptyRun >= 2 ? 2 : 1) * PEAK_STEP;   // one empty burst can be chance: +2, then +4
   else if (added < BURST_MIN_G) peakDeg += PEAK_STEP;
   else if (added > BURST_MAX_G) peakDeg -= PEAK_STEP;
   peakDeg = constrain(peakDeg, PEAK_MIN, MAX_TILT);

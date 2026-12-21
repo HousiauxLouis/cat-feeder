@@ -145,10 +145,10 @@ after the LEDC `#if/#endif` block and define functions before use, so no prototy
 
 ## Firmware build 2 (firmware/feeder_v4/feeder_v4.ino)
 - Same feeding logic as v3. Tilt self-calibrates (replaces TILT_DEG/SHAKE_DEG): peakDeg starts at 14°,
-  ±2° after each auto burst (+4 if < 1 g) so one burst adds 3–8 g; base tilt = peak/2; range 8–40; saved in NVS ("peak"),
+  ±2° after each auto burst (+4 from the 2nd burst in a row < 1 g) so one burst adds 3–8 g; base tilt = peak/2; range 8–40; saved in NVS ("peak"),
   `l` restarts it. Caps: 16 bursts/meal (then retry in 10 min), 32/hour. Hopper empty = 4 bursts in a row adding < 1 g:
   button LED ON steadily, no auto meal; a button press clears it. Any run of empty bursts is undone (angle back to its value
-  before the run) on hopper empty, on a button press, when a meal stops, or when kibble comes back with > 8 g (refilled). Single button (GPIO4). LEDC servo on channel 0, buzzer on channel 2 (other timer).
+  before the run) on hopper empty, on a button press, when a meal stops, or when kibble comes back with > 8 g after 2+ empty bursts (refilled). Single button (GPIO4). LEDC servo on channel 0, buzzer on channel 2 (other timer).
 - Long press tare → beep (3 low beeps if HX711 silent). `b` battery mV, `p` beep. 3 quick presses (or `s`) → deep sleep
   (falling beep; servo line LOW + HX711 SCK HIGH held, ext0 wake on GPIO4; one press wakes = reset, rising beep,
   auto mode ON again). A single press therefore acts 0.5 s after release (TAP_GAP_MS). Battery < 3450 mV → button LED
