@@ -20,6 +20,8 @@
   SIDE BUTTON:
     short press  -> fill the bowl up to TARGET_GRAMS now (red LED: 1 flash = already full, 2 flashes = no bowl)
     long press   -> TARE with the EMPTY bowl on the plate: beep when saved
+    3 quick presses -> DEEP SLEEP (falling beep): nothing is dispensed, almost no current.
+                       One press wakes it (rising beep): it restarts as at power-up (automatic mode ON).
 
   ONE-TIME CALIBRATION (Serial Monitor, 115200 baud, line ending = Newline). Saved in flash.
     1. empty bowl on the plate -> z      2. known weight in the bowl -> k 200      3. w to read the weight
@@ -34,12 +36,14 @@
   Serial commands
     angle 0..180 -> go there and hold      r / t / c -> rest / tilted / one burst
     a -> automatic mode on/off   w -> weight   z -> zero   k <grams> -> calibrate   b -> battery   p -> beep
+    s -> deep sleep (same as 3 presses; a button press wakes it)
 
   Board: "WEMOS LOLIN32 Lite" (esp32:esp32:lolin32-lite). Works with the ESP32 Arduino core 2.x and 3.x+.
 */
 #include <Preferences.h>
 #include "esp_sleep.h"
 #include "driver/gpio.h"
+#include "driver/rtc_io.h"
 
 
 // ---------------- settings ----------------
@@ -67,6 +71,7 @@ const int HOLD_MS       = 300;  // pause tilted before shaking
 const int SETTLE_MS     = 400;  // pause after returning level
 const int PORTIONS      = 1;    // bursts per automatic trigger
 const unsigned long LONG_PRESS_MS = 2000; // hold the button this long to tare instead of dispensing
+const unsigned long TAP_GAP_MS = 500;     // max gap between the presses of a triple press (deep sleep)
 
 const int HX_DT_PIN    = 18;    // HX711 DT  (data)
 const int HX_SCK_PIN   = 17;    // HX711 SCK (clock)
@@ -317,6 +322,37 @@ void dispenseOnce() {
   Serial.println("Done.");
 }
 
+// ---------------- deep sleep (3 presses) ----------------
+// Servo line LOW and HX711 powered down (SCK HIGH) are held during sleep; GPIO 4 LOW (button) wakes it.
+// Waking from deep sleep = a reset: setup() runs again and plays the wake beep instead of the hello beep.
+void goToDeepSleep() {
+  Serial.println("Deep sleep - press the button once to wake up.");
+  servoOff();
+  btnLed(false);
+  beep(120, 2700); delay(40); beep(120, 1800); delay(40); beep(220, 1100);   // falling: going to sleep
+  while (digitalRead(SIDE_BUTTON_PIN) == LOW) delay(10);                    // a held button would wake it at once
+  delay(100);
+  Serial.flush();
+  pinMode(SERVO_PIN, OUTPUT);  digitalWrite(SERVO_PIN, LOW);
+  pinMode(HX_SCK_PIN, OUTPUT); digitalWrite(HX_SCK_PIN, HIGH);              // > 60 us HIGH: HX711 sleeps
+  gpio_hold_en((gpio_num_t)SERVO_PIN);
+  gpio_hold_en((gpio_num_t)HX_SCK_PIN);
+  gpio_hold_en((gpio_num_t)BTN_LED_PIN);
+  gpio_deep_sleep_hold_en();
+  rtc_gpio_pullup_en((gpio_num_t)SIDE_BUTTON_PIN);
+  rtc_gpio_pulldown_dis((gpio_num_t)SIDE_BUTTON_PIN);
+  esp_sleep_enable_ext0_wakeup((gpio_num_t)SIDE_BUTTON_PIN, 0);
+  esp_deep_sleep_start();
+}
+
+void releaseSleepPins() {      // first thing in setup(): undo what goToDeepSleep() held
+  gpio_deep_sleep_hold_dis();
+  gpio_hold_dis((gpio_num_t)SERVO_PIN);
+  gpio_hold_dis((gpio_num_t)HX_SCK_PIN);
+  gpio_hold_dis((gpio_num_t)BTN_LED_PIN);
+  rtc_gpio_deinit((gpio_num_t)SIDE_BUTTON_PIN);
+}
+
 // ---------------- Serial ----------------
 unsigned long lastSerial = 0;    // 0 = power-up counts as Serial activity
 
@@ -336,6 +372,7 @@ void handleSerial() {
         else if (line == "z") { if (scaleZero()) beep(150); }
         else if (line == "b") { batteryPoll(true); Serial.printf("Battery %d mV (%s)\n", vbatMv, lowBattery ? "LOW" : "ok"); }
         else if (line == "p") { beep(150); }
+        else if (line == "s") { goToDeepSleep(); }
         else if (line.startsWith("k")) { scaleCalibrate(line.substring(1).toFloat()); }
         else {
           int a = line.toInt();
@@ -438,6 +475,20 @@ bool weighNow(float &g) {                          // current kibble weight; fal
 }
 
 // Short press -> fill to TARGET_GRAMS. Long press -> tare with the empty bowl (beep when saved).
+// 3 quick presses -> deep sleep. A single press therefore acts TAP_GAP_MS after it is released.
+int countTaps() {              // called right after the first short press was released
+  int taps = 1;
+  while (taps < 3) {
+    delay(30);                                     // debounce the release
+    unsigned long t = millis();
+    while (digitalRead(SIDE_BUTTON_PIN) == HIGH) { if (millis() - t > TAP_GAP_MS) return taps; delay(5); }
+    delay(30);                                     // debounce the press
+    taps++;
+    while (digitalRead(SIDE_BUTTON_PIN) == LOW) delay(5);
+  }
+  return taps;
+}
+
 void handleButton() {
   unsigned long t0 = millis();
   while (digitalRead(SIDE_BUTTON_PIN) == LOW) {
@@ -452,6 +503,8 @@ void handleButton() {
     }
     delay(10);
   }
+  int taps = countTaps();
+  if (taps >= 3) { Serial.println("Button: 3 presses -> deep sleep"); goToDeepSleep(); }
   float g;
   if (!weighNow(g)) {                              // no usable scale: just one burst
     Serial.println("Button: short press -> one burst (scale not ready)");
@@ -479,6 +532,8 @@ void idleWait() {
 }
 
 void setup() {
+  releaseSleepPins();
+  bool wokeByButton = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0;
   setCpuFrequencyMhz(80);                          // plenty for this, and less current
   Serial.begin(115200);
   pinMode(SIDE_BUTTON_PIN, INPUT_PULLUP);
@@ -497,11 +552,16 @@ void setup() {
   servoOff();
 
   batteryPoll(true);
-  beep(60);                                        // short "hello" beep at power-up
+  if (wokeByButton) {                              // rising beep: awake again
+    beep(120, 1100); delay(40); beep(120, 1800); delay(40); beep(220, 2700);
+    waitRelease();                                 // the wake-up press must not also fill the bowl
+  } else {
+    beep(60);                                      // short "hello" beep at power-up
+  }
   Serial.println();
-  Serial.println("Cat feeder v4 (LOLIN32 Lite, battery) - automatic mode ON.");
-  Serial.println("Button: short press = fill to target, hold 2 s = tare (beep). Red LED flashing = charge the battery.");
-  Serial.println("Serial: angle 0-180, r / t / c, a (auto on/off), w (weight), z (zero), k <grams>, b (battery), p (beep)");
+  Serial.printf("Cat feeder v4 (LOLIN32 Lite, battery) - automatic mode ON.%s\n", wokeByButton ? " Woke up from deep sleep." : "");
+  Serial.println("Button: short press = fill to target, hold 2 s = tare (beep), 3 presses = deep sleep. Red LED flashing = charge the battery.");
+  Serial.println("Serial: angle 0-180, r / t / c, a (auto on/off), w (weight), z (zero), k <grams>, b (battery), p (beep), s (deep sleep)");
   Serial.printf("Battery %d mV\n", vbatMv);
   if (scaleFactor == 0) Serial.println("Scale NOT calibrated yet: automatic feeding is off until you send z, then k <grams>.");
 }
