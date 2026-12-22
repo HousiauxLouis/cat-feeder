@@ -18,7 +18,7 @@ This is the second feeder. It is the same tilting-shelf feeder as build 1 ([`ASS
 | # | File | Changed since build 1? | Print orientation / notes |
 |---|------|---|---|
 | 01 | base | **yes** | As exported (open top up). No supports. New: 3 PCB standoffs, a pocket in the back wall for the LOLIN32's edge with a USB-C-sized hole, battery rails with an M2 insert hole, scale-wire slot, ear screws from below. The old ESP32 bosses are gone. |
-| 02 | shelf_housing | **yes** | Upright, as exported, same supports as before. New: thicker ears (6 mm) with inserts from below, front ears at x 70, two hopper tabs on gussets (no support needed), 2 pads (45° gussets) with M3 inserts for the roof; their holes are square to the sloped pad top (7.5° from vertical), so press the insert in square to the pad, not straight down. |
+| 02 | shelf_housing | **yes** | Upright, as exported, same supports as before. New: thicker ears (6 mm) with inserts from below, front ears at x 64 (screwdriver room from the plinth wall), two hopper tabs on gussets (no support needed), 2 pads (45° gussets) with M3 inserts for the roof; their holes are square to the sloped pad top (7.5° from vertical), so press the insert in square to the pad, not straight down. |
 | 02b | housing_roof | **new** | Flat, as exported (top face on the bed), no supports. Covers the open top of the housing in front of the lip, so kibble kicked up by the shake can't jump over the side walls into the base. |
 | 03–06 | shelf, key_shaft, servo_coupler, servo_bracket | no | As in build 1. |
 | 07 | hopper | **yes** | Upside down, as exported, no supports. New: 2 bosses under the funnel for the hopper screws; **26 mm taller** (3.33 L usable, about 1 kg of light kibble at 300 g/L). |

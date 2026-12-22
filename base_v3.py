@@ -45,8 +45,10 @@ for (x, y) in F.leg_corners:
     plinth += (post + rib) ^ prism(outer - bay_out, -PL_H, 0)
     plinth -= cyl(9.5, F.INSERT_M4 / 2, z=-9.0, x=x, y=y)
     plinth -= cyl(6.5, F.INSERT_M3 / 2, z=-ph - 0.01, x=x, y=y)          # M3 insert for the bottom plate
-# the shelf module's 4 screw heads stick out 1.5 mm under the base floor: clear them
-for (mx, my) in F.SM.MOUNT:
+# the shelf module's 4 screw heads stick out 1.5 mm under the base floor: clear them.
+# why: kept at the front ears' OLD x 70 so the printed plinth stays as it is; at the new x 64 (shelf_module
+# FRONT_EAR_X) the heads meet no plinth material (checked), so no pocket is needed there.
+for (mx, my) in [(m[0] if m[0] < 0 else 70.0, m[1]) for m in F.SM.MOUNT]:
     plinth -= cyl(3.0, 5.0, z=-2.5, x=mx, y=my)
 # arch at the bottom of the bay wall: the tray's tongue and the scale wires pass through
 ARCH_W, ARCH_H = 44.0, 10.0              # build 2: 44 wide (was 30) for the wider hook block with 2 lock screws

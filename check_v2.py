@@ -90,10 +90,11 @@ plug = plug.rotate((90, 0, 0)).rotate((0, 0, 90)).translate((-F.BODY / 2 - 20, F
 chk("USB-C plug shell x base (0.5 mm wanted)", plug, F.base, need_gap=0.45, r=5)
 print(f"   wall skin in front of the pocket {F.POCKET_SKIN:.2f} mm; receptacle face {F.MOD_X_EDGE - P.USB_OH:.1f}, "
       f"outer wall {-F.BODY / 2:.1f} -> cable overmold stops {F.MOD_X_EDGE - P.USB_OH + F.BODY / 2:.1f} mm short of the port")
-print("screws from below (drivers r 1.5 through the open plinth)")
+print("screws from below (screwdriver shafts r 4 through the open plinth)")
 for (x, y) in SM.MOUNT:
-    drv = cyl(B.PL_H - 1.0, 1.5, z=-B.PL_H - 1.0, x=x, y=y)
+    drv = cyl(B.PL_H - 1.0, 4.0, z=-B.PL_H - 1.0, x=x, y=y)   # r 4: a real driver shaft + a little room (r 1.5 passed at 2.7 mm and was too tight)
     chk(f"driver to module ear ({x:.0f},{y:.0f}) x plinth", drv, B.plinth, r=10)
+    chk(f"screw head ({x:.0f},{y:.0f}) x plinth", cyl(1.6, 2.9, z=-1.6, x=x, y=y), B.plinth, r=5)
 for s in (-1, 1):                                          # hopper screws, put in on the bench before the unit goes in
     drv = cyl(SM.HOP_TAB_Z0 - SM.FLOOR_Z - 1, 1.5, z=SM.FLOOR_Z, x=SM.HOP_TAB_X, y=s * SM.HOP_TAB_Y)
     chk(f"driver to hopper tab y{s * SM.HOP_TAB_Y:+.0f} x housing", drv, SM.housing, r=10)
