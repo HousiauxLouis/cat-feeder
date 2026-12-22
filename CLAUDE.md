@@ -21,7 +21,7 @@ This file is project memory for Claude Code. Read it fully before touching anyth
 - LOLIN32 Lite pin rows read from Louis' photo (components up, antenna up): left VP VN EN 34 35 32 33 25 26 27 14 12 G,
   right 3V 22 19 23 18 5 17 16 4 0 2 15 13. `PIN1_FROM_USB_EDGE` 13.1 mm and USB/JST offsets are photo estimates.
 - Mechanical changes vs build 1: hopper screwed to the shelf module (2 tabs + bosses, M3 from below), module ears
-  screwed from BELOW through the floor (inserts in the ears; front ears at x 64: at 70 the screw axis was 2.7 mm from the plinth bay wall, too tight; now 8.7),
+  screwed from BELOW through the floor (inserts in the ears; front ears at x 55: at 70 the screw axis was 2.7 mm from the plinth bay wall, too tight; now 17.7),
   scale tray locked with 2 screws (arch 44 wide), floor slot for the scale wires, plinth bottom plate (10b), hopper + sleeve 26 mm taller, one-piece sleeve (08), no flap (no hinge lugs on the base),
   PCB on 3 base standoffs (no adapter) against the back wall: LOLIN32 JST socket REMOVED (battery wires on its pads),
   module edge in a wall pocket, USB-C-sized hole. Bottom plate: round-head M3 in pockets. Holder: 1 M2 insert.
@@ -142,7 +142,7 @@ after the LEDC `#if/#endif` block and define functions before use, so no prototy
   the hopper lip to x 86.6; 2 × M3×8 into inserts in pads at x 50, y ±34.4. Pad tops follow the roof
   plane (7.5°), so insert + screw holes are tilted 7.5° (normal to the roof), square to the faces. Shelf goes in first.
 - Hopper → module: tabs at x 21, y ±38, z 90–96 (gussets), hopper bosses 0.2 mm above, M3 insert, M3×10 from below.
-  Module ears 6 mm with inserts from below; ears at (−31.5, ±18), (64, ±35.4); M3×8 up through the floor (plinth keeps its old head pockets at x 70, harmless).
+  Module ears 6 mm with inserts from below; ears at (−31.5, ±18), (55, ±35.4); M3×8 up through the floor (plinth keeps its old head pockets at x 70, harmless).
 - Build-1 PCB 43×44 mm on an adapter over the old floor bosses (legacy/pcb_esp32c3_build1).
 
 ## Firmware build 2 (firmware/feeder_v4/feeder_v4.ino)

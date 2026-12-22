@@ -151,9 +151,9 @@ for (sx, sz) in STANDOFFS:
 # mounting ears on the base floor (M3). Build 2: the hopper is screwed to this module, so nothing can be reached
 # from above once the hopper is on. Each ear has a heat insert pressed in from BELOW and an M3 x 8 comes up
 # through the base floor into it (reached through the plinth with its bottom plate off).
-# The two front ears moved from x 76 to 70, then to 64 (Louis: at 70 the screw axis was only 2.7 mm from the
-# plinth's bay wall, too tight to drive the screw): now 8.7 mm, room for a screwdriver shaft.
-FRONT_EAR_X = 64.0
+# The two front ears moved from x 76 to 70, then 15 mm in to 55 (Louis: at 70 the screw axis was only 2.7 mm from the
+# plinth bay wall, too tight to drive the screw from below; he asked for 15 mm): now 17.7 mm.
+FRONT_EAR_X = 55.0
 MOUNT = [(BACK_X - 5.5, 18.0), (BACK_X - 5.5, -18.0), (FRONT_EAR_X, Y1 + T + 5.0), (FRONT_EAR_X, Y0 - T - 5.0)]
 EAR_H = 6.0                      # was 4: room for the insert
 INSERT_M3, INSERT_DEPTH = 4.0, 5.0
