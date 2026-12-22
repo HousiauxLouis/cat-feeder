@@ -20,12 +20,17 @@ EXPLODE = {"hopper": [0, 0, 150], "hopper_ext": [0, 0, 215], "sleeve": [0, 0, 15
            "hx711": [110, -20, -45], "hx_cradle": [110, -20, -55], "lock_screws": [110, 0, -60], "pcb_cover": [0, 0, -20], "pcb_male": [0, 0, 10],
            "copper": [0, 0, -5], "lolin32": [0, 0, 30], "pcb_parts": [0, 0, 40], "holder": [0, 0, 25], "btn_adapter": [0, 40, 0]}
 XRAY = {"hopper", "sleeve", "lid", "seal"}
+# material of each printed part (3D Builds artifact; matches the print/ projects); the rest are PLA
+MATERIAL = {k: "PETG" for k in ("base", "hopper", "hopper_ext", "lid", "plinth", "bottom_plate", "pan", "hx_cradle",
+                                 "plate", "cover", "btn_adapter")}
+MATERIAL["seal"] = "TPU"
 def save(key, m, label, group, kind="print", file=None):
     t = tm(m); t.export(f"{out}/stl/{key}.stl")
     e = {"key": key, "label": label, "group": group, "kind": kind, "file": file, "stl": f"stl/{key}.stl"}
     if key in EXPLODE: e["explode"] = EXPLODE[key]
     if key in XRAY: e["xray"] = True
     if group == "Electronics": e["keepColor"] = True
+    if kind == "print": e["material"] = MATERIAL.get(key, "PLA")
     manifest.append(e); print(f"{key:16s} {len(t.faces):7d} faces")
 toF = lambda m: m.translate((B.CX, 0, -B.PL_H))
 Z0 = F.Z0
@@ -94,6 +99,7 @@ for e in manifest:                       # print-oriented STL of each printed pa
                 e["print_stl"] = f"{d}/{e['file']}.stl"; break
 spec = {"print": {"project_dir": src, "dir": "print", "app": "BambuStudio"},
         "title": "Cat Feeder Assembly", "heading": "Cat feeder · build 2 assembly",
+        "builds_url": "https://claude.ai/artifact/FQhuW8ebpPDG5XnJNw6nEK",   # 3D Builds copy (build_3dbuilds.py)
         "axes": "units mm · x toward the bowl · z up", "xray_label": "hopper",
         "groups": ["Body", "Dispenser", "Hopper", "Scale", "Electronics"], "parts": manifest}
 json.dump(spec, open(f"{out}/spec.json", "w"), indent=1)

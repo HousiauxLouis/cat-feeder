@@ -88,6 +88,8 @@ Assembly viewer: https://claude.ai/artifact/DLkCCYS3kaPaR97cBPd9wR, installed as
 `.venv/bin/python tools/export_assembly.py <dir>` -> stl/ + spec.json; refresh it after CAD changes when asked).
 `print/` = one Bambu Studio project per printed part (made by the viewer build, X2D defaults). Louis tunes and saves them
 in Bambu Studio; never regenerate or overwrite a saved one (the build only refreshes untouched ones). Commit them.
+3D Builds: https://claude.ai/artifact/FQhuW8ebpPDG5XnJNw6nEK (same assembly as a Claude 3D Builds artifact: measure, comment,
+export; the viewer's "Open in 3D Builds" button; updated by the skill's build_3dbuilds.py with the viewer).
 Wiring page: https://claude.ai/artifact/K7mKHghC3YyferCTACPfWb (J1–J5, HW-031 HX711 + load cell, PCB pictures).
 Renders were made with pyvista (offscreen) / matplotlib slices; Blender `bpy` for photo renders (optional).
 
