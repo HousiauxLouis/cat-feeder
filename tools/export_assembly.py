@@ -13,7 +13,7 @@ def tm(m):
     if isinstance(m, trimesh.Trimesh): return m
     mm = m.to_mesh(); return trimesh.Trimesh(np.asarray(mm.vert_properties)[:, :3], np.asarray(mm.tri_verts), process=False)
 manifest = []
-EXPLODE = {"hopper": [0, 0, 150], "hopper_ext": [0, 0, 215], "sleeve": [0, 0, 150], "lid": [0, 0, 260], "seal": [0, 0, 240],
+EXPLODE = {"hopper": [0, 0, 150], "sleeve": [0, 0, 150], "lid": [0, 0, 260], "seal": [0, 0, 240],
            "housing": [0, 0, 40], "roof": [0, 0, 75], "shelf": [0, 0, 40], "key_shaft": [0, 40, 40], "coupler": [0, 70, 40],
            "bracket": [0, 90, 40], "servo": [0, 90, 40], "plinth": [0, 0, -50], "bottom_plate": [0, 0, -110],
            "pan": [110, 0, -60], "plate": [110, 0, -20], "cover": [110, 0, 10], "bowl": [110, 0, 80], "cell": [110, 0, -40],
@@ -21,7 +21,7 @@ EXPLODE = {"hopper": [0, 0, 150], "hopper_ext": [0, 0, 215], "sleeve": [0, 0, 15
            "copper": [0, 0, -5], "lolin32": [0, 0, 30], "pcb_parts": [0, 0, 40], "holder": [0, 0, 25], "btn_adapter": [0, 40, 0]}
 XRAY = {"hopper", "sleeve", "lid", "seal"}
 # material of each printed part (3D Builds artifact; matches the print/ projects); the rest are PLA
-MATERIAL = {k: "PETG" for k in ("base", "hopper", "hopper_ext", "lid", "plinth", "bottom_plate", "pan", "hx_cradle",
+MATERIAL = {k: "PETG" for k in ("base", "hopper", "lid", "plinth", "bottom_plate", "pan", "hx_cradle",
                                  "plate", "cover", "btn_adapter")}
 MATERIAL["seal"] = "TPU"
 def save(key, m, label, group, kind="print", file=None):
@@ -44,7 +44,6 @@ save("coupler", SM.coupler, "Servo coupler", "Dispenser", file="05_servo_coupler
 save("bracket", SM.bracket, "Servo bracket", "Dispenser", file="06_servo_bracket")
 save("hopper", F.hopper_asm, "Hopper", "Hopper", file="07_hopper")
 save("sleeve", F.sleeve.translate((0, 0, Z0)), "Sleeve (one piece)", "Hopper", file="08_sleeve")
-save("hopper_ext", F.hopper_ext_asm, "Hopper extension ring (repair: only for a hopper printed at the old 200 mm height)", "Hopper", file="07c_hopper_extension_ring")
 save("lid", F.lid_asm, "Lid", "Hopper", file="09_lid")
 save("seal", F.gasket_asm, "Lid seal (TPU)", "Hopper", file="09b_lid_seal_TPU")
 save("plinth", B.plinth, "Plinth", "Body", file="10_plinth")
